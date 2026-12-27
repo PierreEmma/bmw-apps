@@ -3,3 +3,5 @@
 oap-sdk/
 dist/
 __pycache__/
+apps/*/src/oap-sdk/
+apps/*/src/dist/

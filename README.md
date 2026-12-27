@@ -42,6 +42,57 @@ the full package (app code, kit runtime, manifest with the
 it stops at the expected point, the missing BMW `oap-sdk`, which the
 Store supplies on the car.
 
+### CarTV — Japanese titles (`av_cartv` 0.3.5 + `av-cartv-d` 0.3.3)
+
+CarTV (adivro-hub/cartv 0.3.2, GPL-3.0-or-later) with a Japanese
+glyph atlas (kana + JIS level-1 kanji, Noto Sans CJK JP, OFL-1.1) so
+Japanese Jellyfin titles draw whole, a **Video quality** setting you
+can set before playback (360p = 450 kbps for Jellyfin over a tunnel),
+and `av-cartv-d` 0.3.3, which trims the Jellyfin sound's head by the
+segment-0 video/audio PTS offset so TS recordings (whose audio stream
+starts before the video) play in sync; MP4s are unchanged. Live TV
+from your own M3U/HLS sources, Xtream Codes and Jellyfin, as upstream.
+Source in `apps/av_cartv/src/` (its own kit copy, because the Japanese
+atlas and the title-font bundling live in that kit's `fonts.js` /
+`build.py`); the service is prebuilt in `native/av-cartv-d/`
+(byte-identical to the verified `av-cartv-d@0.3.3.tgz`).
+
+**Verified on a real car (BMW F44, iDrive 7) on 2026-12-27:**
+Japanese titles display and playback works.
+
+### RideTube — Japanese titles (`jap_ridetube` 0.7.5 + `jap-ridetube-d` 0.5.15)
+
+RideTube (JustAnotherPU/ridetube 0.7.4, GPL-3.0-or-later), an
+unofficial YouTube client, with the same Japanese glyph atlas so
+Japanese video titles draw whole. Upstream publishes RideTube as a
+built package rather than kit source, so `apps/jap_ridetube/` carries
+the exact verified package (`package/jap_ridetube@0.7.5.tgz`) and its
+build script simply emits it; the service is upstream
+`jap-ridetube-d` 0.5.15 prebuilt in `native/jap-ridetube-d/`
+(sha256-verified against the upstream catalog).
+
+**Verified on a real car (BMW F44, iDrive 7) on 2026-12-27:**
+Japanese titles display and playback works.
+
+Both services need `jap-node22` 22.23.4, included here in
+`native/jap-node22/` (Node.js, MIT; the xz-packed program and its
+unpack/check scripts are pinguinooo's, from pinguinooo/idrive7-apps,
+and install byte-identically to upstream RideTube's jap-node22).
+`mgu-render`, `mgu-inputgate`, `mgu-deploy` and `mgu-python` come
+from the MGU Store's own source, as before.
+
+> **Important — official sources must stay deleted.** If the official
+> `adivro-hub/cartv` or `JustAnotherPU/ridetube` source is present in
+> the Store's Sources list (even disabled), the installed components'
+> origin stays fixed to the official source and this repository's
+> versions are blocked from installing/updating ("no source has").
+> Delete the official sources from the list entirely. The older
+> `PierreEmma/cartv-ja` and `PierreEmma/ridetube-ja` sources are no
+> longer needed once this repository is registered — remove them too
+> (the repositories themselves stay as a fallback). Installed
+> components keep their settings; their origin simply moves to this
+> source on the next install/update from it.
+
 ## Installing (register once)
 
 This is an MGU Store repo-tree source. The Store builds each app on
@@ -50,7 +101,12 @@ SDK is never committed (`.gitignore`).
 
 1. In the car, make sure the `cauliflowermossgrape/idrive7-apps`
    source is registered and `idrive7-renderd` + `mgu-inputgate` are
-   installed (the apps' `requires`).
+   installed (Taxi Meter's `requires`); CarTV/RideTube additionally
+   use `mgu-render` from the Store's own source. Delete the official
+   `adivro-hub/cartv` / `JustAnotherPU/ridetube` sources from the
+   Sources list entirely (see the warning above), and remove the old
+   `PierreEmma/cartv-ja` / `PierreEmma/ridetube-ja` sources once
+   this one is registered.
 2. In MGU Store > Sources > Add source, enter `PierreEmma/bmw-apps`
    and choose the **main** branch. This is the only registration
    needed — every current and future app in this repository shows up
@@ -69,20 +125,27 @@ preview).
 
 ## Adding an app
 
-`mgu-repo.json` declares `apps.path: "apps/*"`, so adding an app is
-just adding a directory — no index edit needed:
+`mgu-repo.json` lists every component explicitly (`components`:
+apps with their build, tools by folder), because the apps here build
+differently — Taxi Meter on the shared `kit/`, CarTV on its own kit
+copy under `apps/av_cartv/src/`, RideTube from its verified prebuilt
+package, and the services as prebuilt tools in `native/`.
 
 1. Create `apps/<app_id>/` with `app.json` (unique id and loggingId,
    signal declarations, `requires`), `main.js`, and `icon.png`
    (140×140). Copy an existing app as the starting point.
-2. Add a section for it under **Apps** above.
-3. Push to `main`. The Store picks it up on its next refresh; the
+2. Add a `components` entry for it in `mgu-repo.json` (and a `tool`
+   entry for any service in `native/<id>/`).
+3. Add a section for it under **Apps** above.
+4. Push to `main`. The Store picks it up on its next refresh; the
    car needs no new source registration.
 
 The `kit/` tree from cauliflowermossgrape/idrive7-apps (MIT) is
-vendored and shared by all apps — see `kit/VENDORED.md` for the
-upstream commit and scope, `LICENSE.MIT` for the licence (also
-shipped inside each app package).
+vendored for Taxi Meter — see `kit/VENDORED.md` for the upstream
+commit and scope, `LICENSE.MIT` for the licence (also shipped inside
+each app package). CarTV carries its own kit copy (GPL-3.0-or-later,
+`apps/av_cartv/src/kit/LICENSE`) because its Japanese atlas lives
+there.
 
 ## Development (Taxi Meter)
 
@@ -113,7 +176,16 @@ real speed signal.
 - **Muse (Meta's personal AI agent)** — designed and
   implemented Taxi Meter (fare engines for Tokyo / Paris / NYC,
   Yazaki-style screen, tests, and packaging) under PierreEmma's
-  direction.
+  direction; also the Japanese glyph atlas, CarTV quality preset and
+  TS audio-sync trim, and this consolidation.
+- **adivro-hub** — CarTV and `av-cartv-d` (GPL-3.0-or-later), the
+  base of the Japanese-titles CarTV here.
+- **JustAnotherPU** — RideTube and `jap-ridetube-d`
+  (GPL-3.0-or-later), the base of the Japanese-titles RideTube here.
+- **pinguinooo** — the `jap-node22` repo-tree packaging
+  (`native/jap-node22/`), from pinguinooo/idrive7-apps.
+- **cauliflowermossgrape** — the app kit (MIT) Taxi Meter builds on.
+- **robertnisipeanu** — the MGU Store itself.
 
 Commits made together with Muse carry the trailer
 `Co-authored-by: Muse <noreply@meta.com>`.

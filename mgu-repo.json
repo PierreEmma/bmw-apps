@@ -1,28 +1,59 @@
 {
-  "apps": {
-    "build": {
-      "args": [
-        "{id}"
-      ],
-      "output": "dist/{id}@{version}.tgz",
-      "python": "kit/tools/build.py",
-      "sdk": "oap-sdk",
-      "shared": [
-        "kit/runtime",
-        "kit/platform",
-        "kit/localization",
-        "kit/tools/build.py",
-        "kit/tools/pack_data.py",
-        "kit/tools/localize.py",
-        "kit/tools/locale-revisions.json",
-        "kit/tools/oapgen",
-        "oap-sdk"
-      ]
-    },
-    "icon": "icon.png",
-    "manifest": "app.json",
-    "path": "apps/*"
-  },
   "schema": 1,
-  "tools": []
+  "components": [
+    {
+      "id": "taxi_meter",
+      "kind": "app",
+      "path": "apps/taxi_meter",
+      "manifest": "app.json",
+      "icon": "icon.png",
+      "mguHmi": ["ID7", "ID8"],
+      "requires": { "idrive7-renderd": "2.1.18", "mgu-inputgate": "1.1.0" },
+      "build": {
+        "python": "kit/tools/build.py",
+        "args": ["{id}"],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz",
+        "shared": ["kit/runtime", "kit/platform", "kit/localization",
+          "kit/tools/build.py", "kit/tools/pack_data.py",
+          "kit/tools/localize.py", "kit/tools/locale-revisions.json",
+          "kit/tools/oapgen", "oap-sdk"]
+      }
+    },
+    {
+      "id": "av_cartv",
+      "kind": "app",
+      "path": "apps/av_cartv",
+      "manifest": "app.json",
+      "icon": "icon.png",
+      "title": "CarTV (Japanese titles + quality preset)",
+      "mguHmi": ["ID7"],
+      "requires": { "av-cartv-d": "0.3.3", "mgu-render": "0.6.11", "mgu-inputgate": "1.0.0" },
+      "build": {
+        "python": "apps/av_cartv/src/kit/tools/build.py",
+        "args": ["{id}"],
+        "sdk": "apps/av_cartv/src/oap-sdk",
+        "output": "apps/av_cartv/src/dist/{id}@{version}.tgz",
+        "shared": ["apps/av_cartv/src"]
+      }
+    },
+    { "id": "av-cartv-d", "kind": "tool", "path": "native/av-cartv-d" },
+    {
+      "id": "jap_ridetube",
+      "kind": "app",
+      "path": "apps/jap_ridetube",
+      "manifest": "store.json",
+      "icon": "icon.png",
+      "mguHmi": ["ID7"],
+      "requires": { "jap-ridetube-d": "0.5.15", "mgu-render": "0.6.11", "mgu-inputgate": "1.0.0" },
+      "build": {
+        "python": "apps/jap_ridetube/build.py",
+        "args": ["{id}", "{version}"],
+        "output": "dist/{id}@{version}.tgz",
+        "shared": ["apps/jap_ridetube"]
+      }
+    },
+    { "id": "jap-ridetube-d", "kind": "tool", "path": "native/jap-ridetube-d" },
+    { "id": "jap-node22", "kind": "tool", "path": "native/jap-node22" }
+  ]
 }
