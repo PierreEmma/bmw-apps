@@ -1,0 +1,110 @@
+# bmw-apps — personal BMW iDrive 7 / 8 (MGU) apps
+
+A personal collection of BMW iDrive 7 / 8 (MGU) apps for the
+[MGU Store](https://github.com/robertnisipeanu/mgu-store), published
+as a single repo-tree source so the car only needs this repository
+registered once. New apps and updates appear in the Store list
+automatically; there is no per-app source registration.
+
+## Apps
+
+### Taxi Meter (`masa_taxi_meter`)
+
+A Japanese taxi meter on the iDrive screen, modelled on the Yazaki
+TD II-66: black body, 賃走 lamp with a next-step bar, big fare in a
+blue window, 空車 / 実車 / 支払 / 高速 buttons on the right,
+早朝 / 高割 / 障割 / 予約 / 経由地 / 迎車 along the bottom.
+
+Distance is integrated from the vehicle speed signal
+(`Vehicle2.statusCarSpeed2`, read-only). Three city meters run on the
+same drive at once; switch the display between them:
+
+- **Tokyo** (23 wards, 2026-04-20 fares): ¥500 for the first 1.0 km,
+  +¥100 per 232 m, +¥100 per 85 s at ≤10 km/h, ×1.2 from 22:00–05:00.
+  €/$ conversion sub-display. 迎車/予約 add the pickup fee (setting,
+  default ¥500), 障割 takes 10% off, 高速 suspends the low-speed
+  time charge.
+- **Paris** (2026 tarifs): 3,00 € pickup, 8,00 € minimum,
+  Tarif A/B/C by Paris local time and weekday, horokilometric
+  distance/time switching. Réservation +4,00 €, supplément +5,50 €.
+- **NYC** yellow cab: $3.00 initial, $0.70 per 1/5 mile or per 60 s
+  slow, MTA + improvement surcharges, overnight/rush by NYC local time.
+
+Time-of-day rules use each city's actual local time (EU/US DST rules
+computed from UTC), so driving in Tokyo at night shows the Paris
+afternoon tarif and the NYC morning state.
+
+Status: app code complete and unit-tested offline; **not yet run on
+a car**. Verified 2026-12-27:
+`python3 kit/tools/build.py masa_taxi_meter --preview-only` stages
+the full package (app code, kit runtime, manifest with the
+`Vehicle2.statusCarSpeed2` proxy, licence); without `--preview-only`
+it stops at the expected point, the missing BMW `oap-sdk`, which the
+Store supplies on the car.
+
+## Installing (register once)
+
+This is an MGU Store repo-tree source. The Store builds each app on
+the head unit and supplies BMW's `oap-sdk` from the car itself; the
+SDK is never committed (`.gitignore`).
+
+1. In the car, make sure the `cauliflowermossgrape/idrive7-apps`
+   source is registered and `idrive7-renderd` + `mgu-inputgate` are
+   installed (the apps' `requires`).
+2. In MGU Store > Sources > Add source, enter `PierreEmma/bmw-apps`
+   and choose the **main** branch. This is the only registration
+   needed — every current and future app in this repository shows up
+   in the Store list from then on.
+3. Install the app you want (e.g. **Taxi Meter**). No internet is
+   needed at runtime; nothing is written to the car.
+
+First drive with Taxi Meter: compare the integrated distance against
+the trip meter, and check touch/controller focus and the Japanese
+labels.
+
+Local build for checking: `python3 kit/tools/build.py <app_id>`
+(needs `oap-sdk/` extracted from your own head unit with
+`kit/tools/extract_sdk.js`, or `--preview-only` for an offline
+preview).
+
+## Adding an app
+
+`mgu-repo.json` declares `apps.path: "apps/*"`, so adding an app is
+just adding a directory — no index edit needed:
+
+1. Create `apps/<app_id>/` with `app.json` (unique id and loggingId,
+   signal declarations, `requires`), `main.js`, and `icon.png`
+   (140×140). Copy an existing app as the starting point.
+2. Add a section for it under **Apps** above.
+3. Push to `main`. The Store picks it up on its next refresh; the
+   car needs no new source registration.
+
+The `kit/` tree from cauliflowermossgrape/idrive7-apps (MIT) is
+vendored and shared by all apps — see `kit/VENDORED.md` for the
+upstream commit and scope, `LICENSE.MIT` for the licence (also
+shipped inside each app package).
+
+## Development (Taxi Meter)
+
+- `apps/masa_taxi_meter/main.js` — screen drawing and input (kit APIs)
+- `apps/masa_taxi_meter/logic.js` — trip state, toggles, formatting
+- `apps/masa_taxi_meter/fare.js` — the three fare engines (pure)
+- `apps/masa_taxi_meter/labels.js` — baked Japanese label sprites.
+  The kit's CJK glyph atlas lacks most kanji a Japanese meter needs
+  （賃・運・車・実・払・割・予・約・経・円…), so fixed labels are
+  alpha masks baked from Noto Sans CJK JP Bold (OFL-1.1) by
+  `tools/make_labels.py` and composited over each button's colour.
+- `tools/make_icon.py` — regenerates the Taxi Meter `icon.png`
+- Tests: `node test/logic.test.js`
+- Preview: `node tools/preview.js > /tmp/ops.json && python3 tools/preview.py /tmp/ops.json preview/`
+  (runs the real `main.js` against stub kit modules, drives the demo
+  profile for 19.5 minutes, rasterises one frame per city)
+
+Demo mode: with the kit's demo data on (setting `demo`), Taxi Meter
+can drive its own stop-and-crawl speed profile (setting
+`demoProfile`, default on) instead of the kit simulator, so the
+meter can be checked parked. On the car with live data it uses the
+real speed signal.
+
+Not affiliated with BMW AG or Yazaki. Fares are for fun; this is not
+a certified taximeter.
