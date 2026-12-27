@@ -1,0 +1,202 @@
+{
+  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares",
+  "id": "masa_taxi_meter",
+  "loggingId": "OA9E",
+  "mguHmi": [
+    "ID7",
+    "ID8"
+  ],
+  "requires": {
+    "idrive7-renderd": "2.1.18",
+    "mgu-inputgate": "1.1.0"
+  },
+  "screens": [
+    {
+      "buttons": [
+        [
+          "BTN_ACTION",
+          "Start / Pay"
+        ],
+        [
+          "BTN_PAGE",
+          "Next city"
+        ],
+        [
+          "BTN_PREV",
+          "Previous city"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
+        ]
+      ],
+      "kind": "canvas",
+      "name": "MAIN",
+      "title": "Taxi Meter"
+    }
+  ],
+  "settings": [
+    {
+      "default": "tokyo",
+      "key": "city",
+      "label": "City",
+      "options": [
+        [
+          "tokyo",
+          "Tokyo (yen)"
+        ],
+        [
+          "paris",
+          "Paris (euro)"
+        ],
+        [
+          "nyc",
+          "New York (dollar)"
+        ]
+      ],
+      "type": "choice"
+    },
+    {
+      "default": 173.7,
+      "key": "fxEur",
+      "label": "Yen per euro (sub-display)",
+      "steps": [
+        140,
+        150,
+        160,
+        165,
+        170,
+        173.7,
+        175,
+        180,
+        190,
+        200
+      ],
+      "type": "number",
+      "unit": "JPY"
+    },
+    {
+      "default": 161.9,
+      "key": "fxUsd",
+      "label": "Yen per dollar (sub-display)",
+      "steps": [
+        130,
+        140,
+        150,
+        155,
+        160,
+        161.9,
+        165,
+        170,
+        180
+      ],
+      "type": "number",
+      "unit": "JPY"
+    },
+    {
+      "default": 500,
+      "key": "pickupYen",
+      "label": "Pickup fee (Tokyo)",
+      "steps": [
+        0,
+        300,
+        400,
+        500,
+        600,
+        1000
+      ],
+      "type": "number",
+      "unit": "yen"
+    },
+    {
+      "default": true,
+      "key": "demoProfile",
+      "label": "Demo drive profile",
+      "type": "bool"
+    },
+    {
+      "default": "m_tricolour",
+      "key": "theme",
+      "label": "Colour theme",
+      "options": [
+        [
+          "m_red",
+          "M Red"
+        ],
+        [
+          "m_tricolour",
+          "M Tricolour"
+        ],
+        [
+          "ice",
+          "Ice White"
+        ],
+        [
+          "amber",
+          "Night Amber"
+        ]
+      ],
+      "type": "choice"
+    },
+    {
+      "default": "full",
+      "key": "layout",
+      "label": "Screen layout",
+      "options": [
+        [
+          "full",
+          "Full screen"
+        ],
+        [
+          "standard",
+          "Standard"
+        ]
+      ],
+      "type": "choice"
+    },
+    {
+      "default": "auto",
+      "key": "renderer",
+      "label": "Renderer",
+      "options": [
+        [
+          "auto",
+          "GPU 60 fps (default)"
+        ],
+        [
+          "software",
+          "Software"
+        ]
+      ],
+      "type": "choice"
+    },
+    {
+      "default": "auto",
+      "key": "demo",
+      "label": "Demo data",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "on",
+          "Always"
+        ],
+        [
+          "off",
+          "Never"
+        ]
+      ],
+      "type": "choice"
+    }
+  ],
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    }
+  },
+  "title": "Taxi Meter",
+  "vendor": "custom",
+  "version": "0.1.0"
+}

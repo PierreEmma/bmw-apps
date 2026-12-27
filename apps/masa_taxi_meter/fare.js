@@ -1,0 +1,329 @@
+'use strict';
+/*
+ * Taxi fare engine for a BMW iDrive 7 (MGU) app.
+ * Pure logic, no car APIs: feed it timestamped speed samples.
+ *
+ * Default rates: Tokyo special wards / Musashino / Mitaka, ordinary car,
+ * upper fare in force since 2026-04-20.
+ *   initial: 500 yen for the first 1.0 km
+ *   distance: +100 yen per 232 m beyond that
+ *   time-distance: +100 yen per 85 s spent at <= 10 km/h
+ *   night (22:00-05:00): fare units x1.2 (600 yen / 120 yen)
+ *
+ * Distance is integrated from speed with the trapezoidal rule, so the
+ * caller only needs periodic speed samples (the car's
+ * Vehicle2.statusCarSpeed2 signal via the idrive7-apps kit).
+ */
+
+var TOKYO_2026 = {
+  initialMeters: 1000,
+  initialYen: 500,
+  stepMeters: 232,
+  stepYen: 100,
+  lowSpeedKmh: 10,
+  lowSpeedStepSeconds: 85,
+  nightStartHour: 22,
+  nightEndHour: 5,
+  nightMultiplier: 1.2
+};
+
+function isNight(date, rates) {
+  var h = date.getHours();
+  if (rates.nightStartHour <= rates.nightEndHour) {
+    return h >= rates.nightStartHour && h < rates.nightEndHour;
+  }
+  return h >= rates.nightStartHour || h < rates.nightEndHour;
+}
+
+function createMeter(rates) {
+  rates = rates || TOKYO_2026;
+  var state = null;
+
+  function unitYen(atMs) {
+    var base = rates.stepYen;
+    return isNight(new Date(atMs), rates) ? Math.round(base * rates.nightMultiplier) : base;
+  }
+
+  function start(atMs) {
+    var night = isNight(new Date(atMs), rates);
+    state = {
+      startedAtMs: atMs,
+      lastAtMs: atMs,
+      lastSpeedKmh: null,
+      distanceMeters: 0,
+      lowSpeedSeconds: 0,
+      // Fare is accumulated increment by increment so that crossing
+      // 22:00 / 05:00 mid-trip only reprices later increments.
+      fareYen: night ? Math.round(rates.initialYen * rates.nightMultiplier) : rates.initialYen,
+      distanceStepsCharged: 0,
+      timeStepsCharged: 0,
+      nightAtStart: night,
+      // Highway driving: the time-distance charge does not apply.
+      timeChargeEnabled: true
+    };
+    return snapshot(atMs);
+  }
+
+  // speedKmh: current vehicle speed. Samples may arrive at any cadence;
+  // gaps over maxGapSeconds are not integrated (app was suspended /
+  // car slept), they only reset the trapezoid anchor.
+  function sample(atMs, speedKmh, maxGapSeconds) {
+    if (!state) start(atMs);
+    if (typeof speedKmh !== 'number' || !isFinite(speedKmh) || speedKmh < 0) {
+      return snapshot(atMs);
+    }
+    var gapLimit = (maxGapSeconds == null ? 5 : maxGapSeconds) * 1000;
+    var dtMs = atMs - state.lastAtMs;
+    if (state.lastSpeedKmh != null && dtMs > 0 && dtMs <= gapLimit) {
+      var dtS = dtMs / 1000;
+      var avgKmh = (state.lastSpeedKmh + speedKmh) / 2;
+      state.distanceMeters += avgKmh * 1000 / 3600 * dtS;
+      if (state.timeChargeEnabled && avgKmh <= rates.lowSpeedKmh) {
+        state.lowSpeedSeconds += dtS;
+      }
+      charge(atMs);
+    }
+    state.lastAtMs = atMs;
+    state.lastSpeedKmh = speedKmh;
+    return snapshot(atMs);
+  }
+
+  function charge(atMs) {
+    var over = state.distanceMeters - rates.initialMeters;
+    var distSteps = over > 0 ? Math.ceil(over / rates.stepMeters) : 0;
+    while (state.distanceStepsCharged < distSteps) {
+      state.fareYen += unitYen(atMs);
+      state.distanceStepsCharged += 1;
+    }
+    var timeSteps = Math.floor(state.lowSpeedSeconds / rates.lowSpeedStepSeconds);
+    while (state.timeStepsCharged < timeSteps) {
+      state.fareYen += unitYen(atMs);
+      state.timeStepsCharged += 1;
+    }
+  }
+
+  function snapshot(atMs) {
+    if (!state) return null;
+    return {
+      fareYen: state.fareYen,
+      distanceMeters: state.distanceMeters,
+      distanceKm: state.distanceMeters / 1000,
+      elapsedSeconds: Math.max(0, (atMs - state.startedAtMs) / 1000),
+      lowSpeedSeconds: state.lowSpeedSeconds,
+      speedKmh: state.lastSpeedKmh,
+      night: isNight(new Date(atMs), rates),
+      timeChargeEnabled: state.timeChargeEnabled
+    };
+  }
+
+  function setTimeChargeEnabled(enabled) {
+    if (state) state.timeChargeEnabled = !!enabled;
+  }
+
+  return {
+    start: start, sample: sample, snapshot: snapshot, rates: rates,
+    setTimeChargeEnabled: setTimeChargeEnabled
+  };
+}
+
+// Sub-display conversion. Rates are JPY per unit, configurable in the
+// app settings; defaults are the 2026-12-26 reference rates
+// (EUR/JPY 173.7, USD/JPY 161.9). The car is usually offline, so the
+// meter must not depend on fetching live rates.
+var DEFAULT_FX = { EUR: 173.7, USD: 161.9 };
+
+function convertYen(fareYen, fx) {
+  fx = fx || DEFAULT_FX;
+  return {
+    EUR: fareYen / fx.EUR,
+    USD: fareYen / fx.USD
+  };
+}
+
+/*
+ * Paris and NYC modes. These run the meter on the local fare rules
+ * themselves, not on a converted yen fare. Time-of-day rules use the
+ * actual local time in Paris / New York (computed from UTC with the
+ * EU / US DST rules), so driving in Tokyo at 21:00 shows the Paris
+ * early-afternoon tarif and the NYC early-morning surcharge state.
+ */
+
+function lastSundayUtcMs(year, monthIndex, hourUtc) {
+  var d = new Date(Date.UTC(year, monthIndex + 1, 0, hourUtc, 0, 0));
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+  return d.getTime();
+}
+function nthSundayUtcMs(year, monthIndex, n, hourUtc) {
+  var d = new Date(Date.UTC(year, monthIndex, 1, hourUtc, 0, 0));
+  var add = (7 - d.getUTCDay()) % 7 + (n - 1) * 7;
+  d.setUTCDate(1 + add);
+  return d.getTime();
+}
+// Returns {hour, day} in the zone; day is 0=Sunday.
+function parisLocal(atMs) {
+  var year = new Date(atMs).getUTCFullYear();
+  var dst = atMs >= lastSundayUtcMs(year, 2, 1) && atMs < lastSundayUtcMs(year, 9, 1);
+  var d = new Date(atMs + (dst ? 2 : 1) * 3600 * 1000);
+  return { hour: d.getUTCHours(), day: d.getUTCDay() };
+}
+function nycLocal(atMs) {
+  var year = new Date(atMs).getUTCFullYear();
+  var dst = atMs >= nthSundayUtcMs(year, 2, 2, 7) && atMs < nthSundayUtcMs(year, 10, 1, 6);
+  var d = new Date(atMs - (dst ? 4 : 5) * 3600 * 1000);
+  return { hour: d.getUTCHours(), day: d.getUTCDay() };
+}
+
+// Paris taxis, intra-muros, 2026 rates (arrete prefectoral 2026-00088).
+var PARIS_2026 = {
+  pickupEur: 3.00,
+  minimumEur: 8.00,
+  tarifs: {
+    A: { perKm: 1.30, perHour: 39.55 },
+    B: { perKm: 1.66, perHour: 52.56 },
+    C: { perKm: 1.76, perHour: 43.15 }
+  }
+};
+// Public holidays are not modelled; Sundays follow the Sunday rule.
+function parisTarif(atMs) {
+  var t = parisLocal(atMs);
+  if (t.day === 0 && t.hour < 7) return 'C';
+  if (t.day >= 1 && t.day <= 6 && t.hour >= 10 && t.hour < 17) return 'A';
+  return 'B';
+}
+
+function createParisMeter() {
+  var state = null;
+  function start(atMs) {
+    state = {
+      startedAtMs: atMs, lastAtMs: atMs, lastSpeedKmh: null,
+      distanceMeters: 0, accruedEur: PARIS_2026.pickupEur
+    };
+    return snapshot(atMs);
+  }
+  function sample(atMs, speedKmh, maxGapSeconds) {
+    if (!state) start(atMs);
+    if (typeof speedKmh !== 'number' || !isFinite(speedKmh) || speedKmh < 0) return snapshot(atMs);
+    var gapLimit = (maxGapSeconds == null ? 5 : maxGapSeconds) * 1000;
+    var dtMs = atMs - state.lastAtMs;
+    if (state.lastSpeedKmh != null && dtMs > 0 && dtMs <= gapLimit) {
+      var dtS = dtMs / 1000;
+      var avgKmh = (state.lastSpeedKmh + speedKmh) / 2;
+      var meters = avgKmh * 1000 / 3600 * dtS;
+      state.distanceMeters += meters;
+      // Horokilometric meter: above the threshold speed it charges by
+      // distance, below it by time. Threshold = perHour / perKm.
+      var tarif = PARIS_2026.tarifs[parisTarif(atMs)];
+      if (avgKmh >= tarif.perHour / tarif.perKm) {
+        state.accruedEur += meters / 1000 * tarif.perKm;
+      } else {
+        state.accruedEur += dtS / 3600 * tarif.perHour;
+      }
+    }
+    state.lastAtMs = atMs;
+    state.lastSpeedKmh = speedKmh;
+    return snapshot(atMs);
+  }
+  function snapshot(atMs) {
+    if (!state) return null;
+    return {
+      fareEur: Math.max(PARIS_2026.minimumEur, state.accruedEur),
+      accruedEur: state.accruedEur,
+      minimumApplied: state.accruedEur < PARIS_2026.minimumEur,
+      tarif: parisTarif(atMs),
+      distanceMeters: state.distanceMeters,
+      elapsedSeconds: Math.max(0, (atMs - state.startedAtMs) / 1000),
+      speedKmh: state.lastSpeedKmh
+    };
+  }
+  return { start: start, sample: sample, snapshot: snapshot };
+}
+
+// NYC yellow cab meter (TLC rates in force since Dec 2022).
+var NYC = {
+  initialUsd: 3.00,
+  unitUsd: 0.70,
+  unitMeters: 1609.344 / 5,       // one fifth of a mile
+  slowBelowKmh: 12 * 1.609344,    // 12 mph
+  slowUnitSeconds: 60,
+  mtaUsd: 0.50,
+  improvementUsd: 1.00,
+  overnightUsd: 1.00,             // 20:00-06:00 NYC time
+  rushUsd: 2.50                   // weekdays 16:00-20:00 NYC time
+};
+
+function createNycMeter() {
+  var state = null;
+  function surcharges(atMs) {
+    var t = nycLocal(atMs);
+    var total = NYC.mtaUsd + NYC.improvementUsd;
+    var overnight = t.hour >= 20 || t.hour < 6;
+    var rush = t.day >= 1 && t.day <= 5 && t.hour >= 16 && t.hour < 20;
+    if (overnight) total += NYC.overnightUsd;
+    if (rush) total += NYC.rushUsd;
+    return { totalUsd: total, overnight: overnight, rush: rush };
+  }
+  function start(atMs) {
+    state = {
+      startedAtMs: atMs, lastAtMs: atMs, lastSpeedKmh: null,
+      distanceMeters: 0, unitFraction: 0
+    };
+    return snapshot(atMs);
+  }
+  function sample(atMs, speedKmh, maxGapSeconds) {
+    if (!state) start(atMs);
+    if (typeof speedKmh !== 'number' || !isFinite(speedKmh) || speedKmh < 0) return snapshot(atMs);
+    var gapLimit = (maxGapSeconds == null ? 5 : maxGapSeconds) * 1000;
+    var dtMs = atMs - state.lastAtMs;
+    if (state.lastSpeedKmh != null && dtMs > 0 && dtMs <= gapLimit) {
+      var dtS = dtMs / 1000;
+      var avgKmh = (state.lastSpeedKmh + speedKmh) / 2;
+      var meters = avgKmh * 1000 / 3600 * dtS;
+      state.distanceMeters += meters;
+      // Distance and slow-time fractions combine into one unit stream.
+      if (avgKmh >= NYC.slowBelowKmh) {
+        state.unitFraction += meters / NYC.unitMeters;
+      } else {
+        state.unitFraction += dtS / NYC.slowUnitSeconds;
+      }
+    }
+    state.lastAtMs = atMs;
+    state.lastSpeedKmh = speedKmh;
+    return snapshot(atMs);
+  }
+  function snapshot(atMs) {
+    if (!state) return null;
+    // The fare includes the unit currently accruing (pre-assessment).
+    var units = Math.ceil(state.unitFraction - 1e-9);
+    var meterUsd = NYC.initialUsd + units * NYC.unitUsd;
+    var sur = surcharges(state.startedAtMs);
+    return {
+      fareUsd: meterUsd + sur.totalUsd,
+      meterUsd: meterUsd,
+      surchargesUsd: sur.totalUsd,
+      overnight: sur.overnight,
+      rush: sur.rush,
+      units: units,
+      distanceMeters: state.distanceMeters,
+      elapsedSeconds: Math.max(0, (atMs - state.startedAtMs) / 1000),
+      speedKmh: state.lastSpeedKmh
+    };
+  }
+  return { start: start, sample: sample, snapshot: snapshot };
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    createMeter: createMeter,
+    TOKYO_2026: TOKYO_2026,
+    isNight: isNight,
+    convertYen: convertYen,
+    DEFAULT_FX: DEFAULT_FX,
+    createParisMeter: createParisMeter,
+    PARIS_2026: PARIS_2026,
+    parisTarif: parisTarif,
+    parisLocal: parisLocal,
+    createNycMeter: createNycMeter,
+    NYC: NYC,
+    nycLocal: nycLocal
+  };
+}

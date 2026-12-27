@@ -1,0 +1,5 @@
+# BMW's oap-sdk is extracted from the owner's own head unit and must
+# never be committed or published. The MGU Store supplies it on the car.
+oap-sdk/
+dist/
+__pycache__/
