@@ -80,7 +80,7 @@ Module._load = function (request, parent, isMain) {
 var origSetInterval = global.setInterval;
 global.setInterval = function (cb) { intervalCb = cb; return { unref: function () {} }; };
 
-require(path.join(__dirname, '..', 'apps', 'masa_taxi_meter', 'main.js'));
+require(path.join(__dirname, '..', 'apps', 'taxi_meter', 'main.js'));
 global.setInterval = origSetInterval;
 
 /* Hire the cab, then drive the demo profile for 19.5 minutes. */

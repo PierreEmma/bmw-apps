@@ -1,6 +1,6 @@
 'use strict';
 var assert = require('assert');
-var logic = require('../apps/masa_taxi_meter/logic');
+var logic = require('../apps/taxi_meter/logic');
 
 /* Same drive as the fare comparison: 3 km flowing + 2 km crawling,
  * started at each city's local noon so daytime rates apply. The trip

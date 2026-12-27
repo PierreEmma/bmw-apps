@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / 'apps' / 'masa_taxi_meter' / 'icon.png'
+OUT = ROOT / 'apps' / 'taxi_meter' / 'icon.png'
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
 
 

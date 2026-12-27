@@ -6,7 +6,7 @@ Chinese UI needs; most kanji on a Japanese taxi meter (賃・運・車・実・
 払・朝・割・予・約・経・円・東・京 ...) are missing, so cv.text() would
 draw '?' for them. Instead each fixed Japanese label is baked here into
 an alpha mask (Noto Sans CJK JP Bold, OFL-1.1) and shipped as
-apps/masa_taxi_meter/labels.js; main.js composites a mask over the
+apps/taxi_meter/labels.js; main.js composites a mask over the
 button's solid background colour and hands it to the renderer as a
 pixel image (kit/record setImage).
 
@@ -21,7 +21,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / 'apps' / 'masa_taxi_meter' / 'labels.js'
+OUT = ROOT / 'apps' / 'taxi_meter' / 'labels.js'
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
 FONT_INDEX = 2  # JP face in the TTC
 

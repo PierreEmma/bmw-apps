@@ -8,7 +8,7 @@ automatically; there is no per-app source registration.
 
 ## Apps
 
-### Taxi Meter (`masa_taxi_meter`)
+### Taxi Meter (`taxi_meter`)
 
 A Japanese taxi meter on the iDrive screen, modelled on the Yazaki
 TD II-66: black body, 賃走 lamp with a next-step bar, big fare in a
@@ -36,7 +36,7 @@ afternoon tarif and the NYC morning state.
 
 Status: app code complete and unit-tested offline; **not yet run on
 a car**. Verified 2026-12-27:
-`python3 kit/tools/build.py masa_taxi_meter --preview-only` stages
+`python3 kit/tools/build.py taxi_meter --preview-only` stages
 the full package (app code, kit runtime, manifest with the
 `Vehicle2.statusCarSpeed2` proxy, licence); without `--preview-only`
 it stops at the expected point, the missing BMW `oap-sdk`, which the
@@ -86,10 +86,10 @@ shipped inside each app package).
 
 ## Development (Taxi Meter)
 
-- `apps/masa_taxi_meter/main.js` — screen drawing and input (kit APIs)
-- `apps/masa_taxi_meter/logic.js` — trip state, toggles, formatting
-- `apps/masa_taxi_meter/fare.js` — the three fare engines (pure)
-- `apps/masa_taxi_meter/labels.js` — baked Japanese label sprites.
+- `apps/taxi_meter/main.js` — screen drawing and input (kit APIs)
+- `apps/taxi_meter/logic.js` — trip state, toggles, formatting
+- `apps/taxi_meter/fare.js` — the three fare engines (pure)
+- `apps/taxi_meter/labels.js` — baked Japanese label sprites.
   The kit's CJK glyph atlas lacks most kanji a Japanese meter needs
   （賃・運・車・実・払・割・予・約・経・円…), so fixed labels are
   alpha masks baked from Noto Sans CJK JP Bold (OFL-1.1) by

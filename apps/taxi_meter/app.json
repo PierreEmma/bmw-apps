@@ -1,6 +1,6 @@
 {
   "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares",
-  "id": "masa_taxi_meter",
+  "id": "taxi_meter",
   "loggingId": "OA9E",
   "mguHmi": [
     "ID7",
