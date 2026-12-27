@@ -106,5 +106,17 @@ can drive its own stop-and-crawl speed profile (setting
 meter can be checked parked. On the car with live data it uses the
 real speed signal.
 
+## Contributors
+
+- **PierreEmma** — repository owner; direction, requirements, and
+  in-car testing.
+- **梨々花 (Muse, Meta's personal AI agent)** — designed and
+  implemented Taxi Meter (fare engines for Tokyo / Paris / NYC,
+  Yazaki-style screen, tests, and packaging) under PierreEmma's
+  direction.
+
+Commits made together with Muse carry the trailer
+`Co-authored-by: Muse <noreply@meta.com>`.
+
 Not affiliated with BMW AG or Yazaki. Fares are for fun; this is not
 a certified taximeter.
