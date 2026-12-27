@@ -110,7 +110,7 @@ real speed signal.
 
 - **PierreEmma** — repository owner; direction, requirements, and
   in-car testing.
-- **梨々花 (Muse, Meta's personal AI agent)** — designed and
+- **Muse (Meta's personal AI agent)** — designed and
   implemented Taxi Meter (fare engines for Tokyo / Paris / NYC,
   Yazaki-style screen, tests, and packaging) under PierreEmma's
   direction.
