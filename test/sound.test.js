@@ -35,12 +35,16 @@ function fakeCar(opts) {
   var calls = [];
   var connections = opts.connections || [];
   var signals = {
-    proxy: function (iface) { return Promise.resolve({ iface: iface }); },
+    proxy: function (iface, instance) {
+      calls.push(['proxy', instance]);
+      return Promise.resolve({ iface: iface, instance: instance });
+    },
     call: function (proxy, method, args) {
       calls.push([method, args]);
       if (method === 'getListMainSources') {
         return Promise.resolve({ amError: 'E_OK', listMainSources: [
           { name: 'OAPGenericOverlay', sourceID: 1048 },
+          { name: 'OAPGenericInterrupt', sourceID: 1047 },
           { name: 'CarPlayMedia', sourceID: 1001 }] });
       }
       if (method === 'getListMainSinks') {
@@ -193,6 +197,66 @@ settle().then(function () {
     return settle().then(function () {
       assert.strictEqual(car4.calls.length, n, 'disabled stays silent');
     });
+  });
+}).then(function () {
+  /* Interrupt channel: announcement instance + source 1047. */
+  var car5 = fakeCar();
+  var s5 = sound.createSound(car5.signals, null,
+    { tmpDir: os.tmpdir(), channel: 'interrupt' });
+  now += 60000;
+  s5.fareUp(1, 'on');
+  return settle().then(function () {
+    assert.ok(car5.calls.some(function (c) {
+      return c[0] === 'proxy' && c[1] === 'OapGenericInterrupt';
+    }), 'interrupt player instance');
+    assert.ok(car5.calls.some(function (c) {
+      return c[0] === 'connect' && c[1].sourceID === 1047;
+    }), 'interrupt source connected');
+    assert.strictEqual(s5.state().channel, 'interrupt');
+    return s5.stop();
+  });
+}).then(function () {
+  /* Auto channel: CarPlay mix ready -> mix, no overlay playFile;
+   * mix not ready -> overlay as before. */
+  var mixed = [];
+  var fakeMix = {
+    ready: function () { return true; },
+    play: function (key) { mixed.push(key); return Promise.resolve(); }
+  };
+  var car6 = fakeCar();
+  var s6 = sound.createSound(car6.signals, null,
+    { tmpDir: os.tmpdir(), channel: 'auto', mix: fakeMix });
+  now += 60000;
+  s6.fareUp(1, 'on');
+  return settle().then(function () {
+    assert.deepStrictEqual(mixed, ['coin_on']);
+    assert.strictEqual(methods(car6).indexOf('playFile'), -1,
+      'no overlay clip while mixing');
+    fakeMix.ready = function () { return false; };
+    now += 60000;
+    s6.fareUp(2, 'on');
+    return settle();
+  }).then(function () {
+    assert.ok(methods(car6).indexOf('playFile') !== -1,
+      'overlay fallback when mix not ready');
+    return s6.stop();
+  });
+}).then(function () {
+  /* Mix failure mid-clip falls back to overlay, not silence. */
+  var fakeMix2 = {
+    ready: function () { return true; },
+    play: function () { return Promise.reject(new Error('busy')); }
+  };
+  var car7 = fakeCar();
+  var s7 = sound.createSound(car7.signals, null,
+    { tmpDir: os.tmpdir(), channel: 'carplay', mix: fakeMix2 });
+  now += 60000;
+  s7.cutin(1000, 'on');
+  return settle().then(function () {
+    assert.ok(car7.calls.some(function (c) {
+      return c[0] === 'playFile' && /cutin1_on\.mp3$/.test(c[1].path);
+    }), 'cut-in fell back to overlay');
+    return s7.stop();
   });
 }).then(function () {
   Date.now = realNow;

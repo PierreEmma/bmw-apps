@@ -22,10 +22,14 @@
  *     tools/make_sounds.py) and written out once.
  *   - While CarPlay sends audio the car mutes this channel even
  *     though the connection reports connected (Active Sound 0.5.6
- *     finding), so the sounds are best-effort: no error is shown
- *     and nothing else is disturbed. The interrupt channel
- *     (OAPGenericInterrupt, the announcement path) is deliberately
- *     not used - a coin sound must not duck navigation or calls.
+ *     finding) - and the announcement channel OapGenericInterrupt
+ *     too. So the default channel is 'auto': while CarPlay music
+ *     plays, clips are mixed into the music itself through the
+ *     Equalizer DSP service (mix.js, needs that service installed
+ *     with its CarPlay switch on); otherwise they play here.
+ *     The Sound channel setting can force 'overlay', 'interrupt'
+ *     (the announcement path - may duck navigation prompts, so
+ *     not the default) or 'carplay' (mix, overlay as fallback).
  *
  * Only the connection AudioManager confirmed for this app is ever
  * disconnected, and only on stop(). If the overlay source is
@@ -38,8 +42,11 @@ var path = require('path');
 
 var COMMAND = 'org.genivi.am.commandinterface.CommandControl';
 var PLAYER = 'de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer';
-var INSTANCE = 'OapGenericOverlay';
-var SOURCE = 'OAPGenericOverlay';
+var CHANNELS = {
+  overlay: { instance: 'OapGenericOverlay', source: 'OAPGenericOverlay' },
+  interrupt: { instance: 'OapGenericInterrupt',
+    source: 'OAPGenericInterrupt' }
+};
 var SINK = 'MediaSink_Front';
 var CALL_MS = 2200;
 var MIN_GAP_MS = 800;      // between coin sounds, however fast fares step
@@ -81,6 +88,14 @@ function createSound(signals, log, opts) {
   opts = opts || {};
   var clips = opts.clips || require('./sound_clips');
   var tmpDir = opts.tmpDir || '/tmp';
+  var mix = opts.mix || null;
+  /* Channel setting, read per clip so a settings change applies
+   * to the next fare step: 'auto' | 'overlay' | 'interrupt' |
+   * 'carplay'. Auto/carplay use the CarPlay mix while it is
+   * actually mixing, else the overlay channel. */
+  var channelOf = typeof opts.channel === 'function'
+    ? opts.channel : function () { return opts.channel || 'auto'; };
+  var activeChannel = 'overlay';  // channel ids/player belong to
   var am = null, player = null, ids = null;
   var owner = null;        // connection id AudioManager gave us
   var foreign = false;     // media app routed the source itself
@@ -111,8 +126,8 @@ function createSound(signals, log, opts) {
     var jobs = [];
     if (!am) jobs.push(Promise.resolve(signals.proxy(COMMAND, '1'))
       .then(function (p) { am = p; }));
-    if (!player) jobs.push(Promise.resolve(signals.proxy(PLAYER, INSTANCE))
-      .then(function (p) { player = p; }));
+    if (!player) jobs.push(Promise.resolve(signals.proxy(PLAYER,
+      CHANNELS[activeChannel].instance)).then(function (p) { player = p; }));
     return Promise.all(jobs);
   }
   function clipFile(key) {
@@ -132,6 +147,19 @@ function createSound(signals, log, opts) {
    * Sets foreign when the media app already connected it to the
    * front speakers; throws when another app holds it. */
   function route() {
+    var want = channelOf() === 'interrupt' ? 'interrupt' : 'overlay';
+    if (want !== activeChannel) {
+      // Channel switched in settings: remove only the connection
+      // we made on the old channel, then re-route from scratch.
+      var oldOwner = owner;
+      activeChannel = want;
+      ids = null; player = null; foreign = false; owner = null;
+      if (oldOwner && am) {
+        return call(am, 'disconnect', { mainConnectionID: oldOwner })
+          .catch(function () {})
+          .then(function () { return route(); });
+      }
+    }
     if (ids && (owner || foreign)) return Promise.resolve();
     return proxies().then(function () {
       return Promise.all([
@@ -140,10 +168,10 @@ function createSound(signals, log, opts) {
         list('getListMainConnections', 'listMainConnections')
       ]);
     }).then(function (res) {
-      var src = res[0].filter(function (x) { return x.name === SOURCE; });
+      var src = res[0].filter(function (x) { return x.name === CHANNELS[activeChannel].source; });
       var snk = res[1].filter(function (x) { return x.name === SINK; });
       if (src.length !== 1 || !validId(src[0].sourceID)) {
-        throw new Error(SOURCE + ' not found');
+        throw new Error(CHANNELS[activeChannel].source + ' not found');
       }
       if (snk.length !== 1 || !validId(snk[0].sinkID)) {
         throw new Error(SINK + ' not found');
@@ -154,7 +182,8 @@ function createSound(signals, log, opts) {
       });
       foreign = mine.some(function (c) { return c.sinkID === ids.sink; });
       if (mine.length && !foreign) {
-        throw new Error(SOURCE + ' is used by another app');
+        throw new Error(CHANNELS[activeChannel].source +
+          ' is used by another app');
       }
     });
   }
@@ -172,7 +201,8 @@ function createSound(signals, log, opts) {
                 before.some(function (c) {
                   return linkId(c) === reply.mainConnectionID;
                 })) {
-              throw new Error('AudioManager refused the overlay connection' +
+              throw new Error('AudioManager refused the ' + activeChannel +
+                ' connection' +
                 (reply && reply.amError ? ' (' + reply.amError + ')' : ''));
             }
             owner = reply.mainConnectionID;
@@ -180,13 +210,27 @@ function createSound(signals, log, opts) {
             // Unconfirmed connect: never touch audio again this
             // session rather than guess at the car's routing.
             disabled = true;
-            throw new Error('overlay connect unconfirmed: ' +
+            throw new Error(activeChannel + ' connect unconfirmed: ' +
               (e && e.message || e));
           });
       });
   }
 
   function playOnce(key) {
+    var ch = channelOf();
+    if (mix && (ch === 'auto' || ch === 'carplay') && mix.ready()) {
+      return mix.play(key).then(function () {
+        info('played ' + key + ' via CarPlay mix');
+      }, function (e) {
+        warn('CarPlay mix failed (' + (e && e.message || e) +
+          '); falling back to overlay');
+        return playViaPlayer(key);
+      });
+    }
+    return playViaPlayer(key);
+  }
+
+  function playViaPlayer(key) {
     return route().then(function () {
       var file = clipFile(key);
       return call(player, 'playFile', { path: file, languageCode: 0 })
@@ -283,13 +327,14 @@ function createSound(signals, log, opts) {
     },
     state: function () {
       return { owner: owner, foreign: foreign, disabled: disabled,
-        failures: failures, pending: pending };
+        failures: failures, pending: pending, channel: activeChannel };
     }
   };
 }
 
 module.exports = {
   createSound: createSound,
+  CHANNELS: CHANNELS,
   clipForFareUp: clipForFareUp,
   clipForMilestone: clipForMilestone
 };

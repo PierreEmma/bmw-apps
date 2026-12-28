@@ -1,5 +1,5 @@
 {
-  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, plus a dopamine mode with fare cut-ins, screen flashes, coin sounds and cabin ambient-light cycling",
+  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, plus a dopamine mode with fare cut-ins, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present) and cabin ambient-light cycling",
   "id": "taxi_meter",
   "loggingId": "OA9E",
   "mguHmi": [
@@ -114,6 +114,30 @@
         [
           "on",
           "On"
+        ]
+      ],
+      "type": "choice"
+    },
+    {
+      "default": "auto",
+      "key": "soundChannel",
+      "label": "Sound channel (dopamine mode)",
+      "options": [
+        [
+          "auto",
+          "Auto (CarPlay mix, else overlay)"
+        ],
+        [
+          "carplay",
+          "CarPlay mix (needs Equalizer DSP)"
+        ],
+        [
+          "overlay",
+          "Overlay (muted during CarPlay)"
+        ],
+        [
+          "interrupt",
+          "Interrupt (announcement path)"
         ]
       ],
       "type": "choice"
@@ -266,7 +290,8 @@
     },
     "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
       "_instances": [
-        "OapGenericOverlay"
+        "OapGenericOverlay",
+        "OapGenericInterrupt"
       ],
       "_optional": "dopamine-mode coin / cut-in sounds",
       "_methods": [
@@ -291,5 +316,5 @@
   },
   "title": "Taxi Meter",
   "vendor": "custom",
-  "version": "0.2.2"
+  "version": "0.2.3"
 }

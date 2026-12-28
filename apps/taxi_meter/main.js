@@ -20,6 +20,7 @@ var logic = require('./logic');
 var ambientMod = require('./ambient');
 var flashMod = require('./flash');
 var soundMod = require('./sound');
+var mixMod = require('./mix');
 
 var W = 1600, H = 520;
 
@@ -79,18 +80,28 @@ mgu.run({
     var fareFlashAt = null; // { combo, atMs } for the screen flash
     var ambient = ambientMod.createAmbient(ctx.signals, log);
     var ambientStarted = false;
-    var sound = soundMod.createSound(ctx.signals, log);
+    /* CarPlay mix: while CarPlay music plays the car mutes the
+     * app audio channels, so clips are mixed into the music via
+     * the Equalizer DSP service when it is present (mix.js). */
+    var mix = mixMod.createMix(log);
+    var sound = soundMod.createSound(ctx.signals, log, {
+      mix: mix,
+      channel: function () {
+        return settings.get('soundChannel') || 'auto';
+      }
+    });
     function dopa() { return settings.get('meterStyle') === 'dopa'; }
     function soundLevel() { return dopa() ? settings.get('sound') || 'on' : 'off'; }
     function syncLed() {
       var on = dopa() && settings.get('ambientLed') !== false;
       if (on && !ambientStarted) { ambientStarted = true; ambient.start(); }
       ambient.setCycling(on);
-      if (soundLevel() === 'off') sound.stop();
+      if (soundLevel() === 'off') { sound.stop(); mix.stop(); }
+      else mix.start();
     }
     if (settings.onChange) settings.onChange(syncLed);
     if (ctx.onPanic) ctx.onPanic(function (on) {
-      if (on) { ambient.setCycling(false); sound.stop(); }
+      if (on) { ambient.setCycling(false); sound.stop(); mix.stop(); }
     });
     function handleEvents(events, nowMs) {
       events.forEach(function (e) {
