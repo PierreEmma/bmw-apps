@@ -17,6 +17,7 @@
 var mgu = require('./kit/mgu');
 var Car = require('./kit/car');
 var logic = require('./logic');
+var ambientMod = require('./ambient');
 
 var W = 1600, H = 520;
 
@@ -41,6 +42,23 @@ function drawLabel(cv, text, size, cx, cy, fg, bg) {
     { align: 'center', font: 'japanese', literal: true });
 }
 
+/* Dopamine mode colour: hue (degrees) -> #rrggbb, full saturation. */
+function hueColor(h, light) {
+  h = ((h % 360) + 360) % 360;
+  var l = light == null ? 0.55 : light;
+  var c = (1 - Math.abs(2 * l - 1));
+  var x = c * (1 - Math.abs((h / 60) % 2 - 1));
+  var m = l - c / 2, r = 0, g = 0, b = 0;
+  if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; } else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+  function hex(v) {
+    var n = Math.round((v + m) * 255).toString(16);
+    return n.length < 2 ? '0' + n : n;
+  }
+  return '#' + hex(r) + hex(g) + hex(b);
+}
+
 mgu.run({
   start: function (ctx) {
     var ui = ctx.ui, settings = ctx.settings, log = ctx.log;
@@ -53,6 +71,28 @@ mgu.run({
     trip.trip.city = settings.get('city') || 'tokyo';
 
     var lastSpeed = null, lastDemo = false;
+
+    /* Dopamine mode: cut-in overlay state and the cabin LED. */
+    var cutin = null; // { milestone, startedAtMs }
+    var ambient = ambientMod.createAmbient(ctx.signals, log);
+    var ambientStarted = false;
+    function dopa() { return settings.get('meterStyle') === 'dopa'; }
+    function syncLed() {
+      var on = dopa() && settings.get('ambientLed') !== false;
+      if (on && !ambientStarted) { ambientStarted = true; ambient.start(); }
+      ambient.setCycling(on);
+    }
+    if (settings.onChange) settings.onChange(syncLed);
+    if (ctx.onPanic) ctx.onPanic(function (on) { if (on) ambient.setCycling(false); });
+    function handleEvents(events, nowMs) {
+      events.forEach(function (e) {
+        if (e.type === 'milestone') {
+          cutin = { milestone: e.milestone, startedAtMs: nowMs };
+          if (dopa()) ambient.flash(e.milestone.slot);
+        }
+      });
+    }
+    function pollEvents(nowMs) { handleEvents(trip.poll(nowMs), nowMs); }
     car.onSample(function (d) {
       if (typeof d.speed === 'number') lastSpeed = d.speed;
       lastDemo = !!d.demo;
@@ -78,6 +118,8 @@ mgu.run({
       var now = Date.now();
       var s = currentSpeed(now);
       if (s.kmh != null) trip.sample(now, s.kmh, s.demo);
+      pollEvents(now);
+      syncLed();
     }, 500);
     if (feed.unref) feed.unref();
 
@@ -90,7 +132,7 @@ mgu.run({
     function cycle(dir) {
       setCity(trip.cycleCity(dir));
     }
-    ui.onClick('BTN_ACTION', function () { trip.pressMain(Date.now()); render(); });
+    ui.onClick('BTN_ACTION', function () { trip.pressMain(Date.now()); pollEvents(Date.now()); render(); });
     ui.onClick('BTN_PAGE', function () { cycle(1); });
     ui.onClick('BTN_PREV', function () { cycle(-1); });
     if (ctx.hideButton) {
@@ -115,31 +157,46 @@ mgu.run({
       target(cv, x, y, w, h, run, key);
     }
 
-    function bottomButton(cv, x, y, w, h, jp, latin, lit, run, key) {
-      var bg = lit ? COL.lit : COL.cream;
+    function bottomButton(cv, x, y, w, h, jp, latin, lit, run, key, dopaBg) {
+      var bg = dopaBg || (lit ? COL.lit : COL.cream);
+      var fg = dopaBg ? COL.white : COL.ink;
       cv.roundRect(x, y, w, h, 16, bg);
-      cv.strokeRoundRect(x, y, w, h, 16, 2, COL.creamEdge);
-      if (jp) drawLabel(cv, jp, 32, x + w / 2, y + h / 2, COL.ink, bg);
-      else cv.text(latin, x + w / 2, y + h / 2 + 9, 24, COL.ink,
+      cv.strokeRoundRect(x, y, w, h, 16, dopaBg ? 4 : 2,
+        dopaBg ? (lit ? '#ffee00' : COL.white) : COL.creamEdge);
+      if (jp) drawLabel(cv, jp, 32, x + w / 2, y + h / 2, fg, bg);
+      else cv.text(latin, x + w / 2, y + h / 2 + 9, 24, fg,
         { align: 'center', font: 'bold', literal: true });
       target(cv, x, y, w, h, run, key);
     }
 
-    function cityTabs(cv, view) {
+    function cityTabs(cv, view, nowMs) {
       var names = [['tokyo', 'TOKYO'], ['paris', 'PARIS'], ['nyc', 'NYC']];
       var x = 48;
-      names.forEach(function (n) {
+      names.forEach(function (n, i) {
         var on = view.city === n[0];
         var w = n[0] === 'nyc' ? 110 : 150;
-        cv.roundRect(x, 112, w, 40, 8, on ? COL.labelBlue : COL.greyDark);
-        cv.text(n[1], x + w / 2, 140, 26, on ? COL.white : COL.dim,
+        var bg = dopa() ? hueColor(nowMs / 20 + i * 120, on ? 0.5 : 0.3)
+          : on ? COL.labelBlue : COL.greyDark;
+        cv.roundRect(x, 112, w, 40, 8, bg);
+        if (dopa() && on) cv.strokeRoundRect(x, 112, w, 40, 8, 3, '#ffee00');
+        cv.text(n[1], x + w / 2, 140, 26, on || dopa() ? COL.white : COL.dim,
           { align: 'center', font: 'bold', literal: true });
         (function (city, bx, bw) {
           target(cv, bx, 112, bw, 40, function () { setCity(city); }, 'city-' + city);
         })(n[0], x, w);
         x += w + 12;
       });
-      if (view.demo) {
+      if (dopa()) {
+        /* combo / level / next cut-in, right of the city tabs */
+        var comboText = view.combo + 'コンボ Lv.' + view.level;
+        drawLabel(cv, comboText, 26, 680, 132, '#ffee00', null);
+        if (view.nextMilestone && view.fares) {
+          var rest = view.nextMilestone.at - view.fares.tokyo;
+          drawLabel(cv, '次' + logic.fmtYen(view.nextMilestone.at) + '円 残り'
+            + logic.fmtYen(rest) + '円', 24, 975, 132, COL.white, null);
+        }
+      }
+      if (view.demo && !dopa()) {
         cv.text('DEMO', 1120, 140, 26, COL.gold,
           { align: 'right', font: 'bold', literal: true });
       }
@@ -148,24 +205,53 @@ mgu.run({
     function draw(cv, nowMs) {
       var view = trip.view(nowMs);
       var city = view.city;
+      var dp = dopa();
       cv.clear('#050506');
-      cv.roundRect(8, 8, W - 16, H - 16, 18, COL.body);
-      cv.strokeRoundRect(8, 8, W - 16, H - 16, 18, 2, COL.bodyEdge);
-      cv.roundRect(28, 28, 1124, 464, 10, COL.screen);
+      if (dp) {
+        /* rainbow bands flowing across the whole face */
+        var bandW = 160;
+        for (var bx = -H; bx < W + H; bx += bandW) {
+          var hue = nowMs / 12 + bx / 4;
+          cv.quad([[bx, H], [bx + bandW, H], [bx + bandW + H, 0], [bx + H, 0]],
+            hueColor(hue, 0.45));
+        }
+        cv.alpha(0.82);
+        cv.roundRect(28, 28, 1124, 464, 10, '#000000');
+        cv.alpha(1);
+        cv.strokeRoundRect(8, 8, W - 16, H - 16, 18, 5, '#ffffff');
+      } else {
+        cv.roundRect(8, 8, W - 16, H - 16, 18, COL.body);
+        cv.strokeRoundRect(8, 8, W - 16, H - 16, 18, 2, COL.bodyEdge);
+        cv.roundRect(28, 28, 1124, 464, 10, COL.screen);
+      }
 
       /* top row: mode label, next-step bar, status lamp */
       var modeText = city === 'tokyo' ? null
         : city === 'paris' ? 'TARIF ' + view.parisTarif : 'RATE 01';
-      cv.roundRect(48, 44, 190, 56, 6, COL.labelBlue);
-      if (city === 'tokyo') drawLabel(cv, '賃走', 34, 143, 72, COL.white, COL.labelBlue);
+      var modeBg = dp ? hueColor(nowMs / 8, 0.5) : COL.labelBlue;
+      cv.roundRect(48, 44, 190, 56, 6, modeBg);
+      if (dp) cv.strokeRoundRect(48, 44, 190, 56, 6, 3, '#ffee00');
+      if (city === 'tokyo') drawLabel(cv, '賃走', 34, 143, 72, COL.white, modeBg);
       else cv.text(modeText, 143, 84, 32, COL.white,
         { align: 'center', font: 'bold', literal: true });
 
       cv.roundRect(262, 62, 560, 20, 10, '#22262d');
       var pw = Math.max(0, Math.min(1, view.progress)) * 560;
-      if (pw > 4) cv.roundRect(262, 62, pw, 20, 10, COL.green);
+      if (pw > 4 && !dp) cv.roundRect(262, 62, pw, 20, 10, COL.green);
+      if (pw > 4 && dp) {
+        /* striped fever bar */
+        var seg = 28;
+        for (var sx2 = 0; sx2 < pw; sx2 += seg) {
+          cv.fillRect(262 + sx2, 62, Math.min(seg - 3, pw - sx2), 20,
+            hueColor(nowMs / 6 + sx2, 0.55));
+        }
+        cv.strokeRoundRect(262, 62, 560, 20, 10, 3, COL.white);
+      }
 
-      var statusBg = view.mode === 'kuusha' ? COL.red
+      var statusBg = dp
+        ? (view.mode === 'kuusha' ? '#ff004c'
+          : view.mode === 'jissha' ? hueColor(nowMs / 8 + 180, 0.5) : '#ff8a00')
+        : view.mode === 'kuusha' ? COL.red
         : view.mode === 'jissha' ? COL.labelBlue : COL.grey;
       cv.roundRect(846, 44, 286, 56, 6, statusBg);
       if (city === 'tokyo') {
@@ -179,11 +265,16 @@ mgu.run({
           { align: 'center', font: 'bold', literal: true });
       }
 
-      cityTabs(cv, view);
+      cityTabs(cv, view, nowMs);
 
       /* fare window */
       /* Solid fill, like the real meter's fare window. */
-      cv.card(48, 164, 1084, 176, 8, [[0, '#123863'], [1, '#123863']]);
+      if (dp) {
+        cv.card(48, 164, 1084, 176, 8, [[0, '#000000'], [1, '#1a0033']]);
+        cv.strokeRoundRect(48, 164, 1084, 176, 8, 5, '#ffee00');
+      } else {
+        cv.card(48, 164, 1084, 176, 8, [[0, '#123863'], [1, '#123863']]);
+      }
       target(cv, 48, 164, 1084, 176, function () { cycle(1); }, 'fare-city');
       var fareText = '0', unitJp = null, unitLatin = '';
       if (view.fares) {
@@ -198,9 +289,18 @@ mgu.run({
         { font: 'bold', literal: true });
 
       var fareOpts = { align: 'right', font: 'num', literal: true };
-      cv.text(fareText, 980, 306, 150, COL.white, fareOpts);
-      if (unitJp) drawLabel(cv, unitJp, 52, 1040, 278, COL.white, '#123863');
-      else cv.text(unitLatin, 1006, 306, 64, COL.white, { font: 'bold', literal: true });
+      var popAge = nowMs - view.lastFareUpAtMs;
+      var popping = dp && view.lastFareUpAtMs && popAge < 350;
+      var fareSize = popping ? 168 : 150;
+      var fareCol = dp ? hueColor(nowMs / 10, 0.65) : COL.white;
+      var shakeX = popping ? (popAge % 2 ? -6 : 6) : 0;
+      if (dp) { /* offset shadows, arcade style */
+        cv.text(fareText, 984 + shakeX, 310, fareSize, '#ff004c', fareOpts);
+        cv.text(fareText, 976 + shakeX, 302, fareSize, '#00cfff', fareOpts);
+      }
+      cv.text(fareText, 980 + shakeX, 306, fareSize, fareCol, fareOpts);
+      if (unitJp) drawLabel(cv, unitJp, 52, 1040, 278, fareCol, '#123863');
+      else cv.text(unitLatin, 1006, 306, 64, fareCol, { font: 'bold', literal: true });
 
       /* sub row: the other cities, distance, time, speed */
       var sub = '';
@@ -261,7 +361,8 @@ mgu.run({
       bottoms.forEach(function (b, i) {
         (function (index) {
           bottomButton(cv, 48 + i * (bw + gap), by, bw, bh, b.jp, b.latin, b.lit,
-            function () { trip.pressBottom(index); render(); }, 'bottom-' + index);
+            function () { trip.pressBottom(index); pollEvents(Date.now()); render(); }, 'bottom-' + index,
+            dp ? hueColor(nowMs / 15 + index * 60, b.lit ? 0.55 : 0.38) : null);
         })(i);
       });
 
@@ -272,7 +373,7 @@ mgu.run({
         nyc: ['VACANT', 'HIRED', 'PAY', 'HIGHWAY']
       }[city];
       var sideJp = ['空車', '実車', '支払', '高速'];
-      var sideBg = [
+      var sideBg = dp ? ['#ff004c', '#00b33c', '#ff8a00', '#0057ff'] : [
         view.mode === 'kuusha' ? COL.redLit : COL.red,
         view.mode === 'jissha' ? '#2f7fc4' : COL.labelBlue,
         view.mode === 'shiharai' ? '#565d68' : COL.grey,
@@ -286,9 +387,38 @@ mgu.run({
           sideBg[i],
           (action === 'kousoku' && view.highway)
             || (action === view.mode),
-          function () { trip.press(action, Date.now()); render(); },
+          function () { trip.press(action, Date.now()); pollEvents(Date.now()); render(); },
           'side-' + action);
       });
+
+      /* milestone cut-in: a slanted band across the whole face */
+      if (dp && cutin) {
+        var age = nowMs - cutin.startedAtMs;
+        if (age > 1600) cutin = null;
+        else {
+          var m = cutin.milestone;
+          var slide = age < 250 ? (age / 250 - 1) * W
+            : age > 1350 ? (age - 1350) / 250 * W : 0;
+          var cy = H / 2, bh2 = 110, skew = 90;
+          cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
+            [slide + W + skew, cy - bh2], [slide, cy - bh2]], m.bg);
+          cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
+            [slide + W + 14, cy + bh2 - 14], [slide - skew + 14, cy + bh2 - 14]], m.bg2);
+          cv.quad([[slide + 14, cy - bh2 + 14], [slide + W + skew - 14, cy - bh2 + 14],
+            [slide + W + skew, cy - bh2], [slide, cy - bh2]], m.bg2);
+          var amount = logic.fmtYen(m.at) + '円';
+          drawLabel(cv, amount, 64, W / 2 + slide, cy - 42, '#ffffff', m.bg);
+          var words = (m.latin || '') + m.text;
+          if (/[\u3000-\u9fff]/.test(words) && m.latin) {
+            /* latin + Japanese: draw the two runs side by side */
+            cv.text(m.latin, W / 2 + slide - 10, cy + 74, 56, '#ffee00',
+              { align: 'right', font: 'bold', literal: true });
+            drawLabel(cv, m.text, 52, W / 2 + slide + 130, cy + 52, '#ffee00', m.bg);
+          } else {
+            drawLabel(cv, words, 64, W / 2 + slide, cy + 52, '#ffee00', m.bg);
+          }
+        }
+      }
     }
 
     function render() {

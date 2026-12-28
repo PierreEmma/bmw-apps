@@ -29,7 +29,7 @@ import json
 import zlib
 from pathlib import Path
 
-from PIL import ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'kit' / 'runtime' / 'fonts' / 'japanese.json'
@@ -38,8 +38,11 @@ FONT_INDEX = 0  # JP face in the TTC (index 2 is SC)
 
 # Every character main.js draws as a Japanese label, plus the '?'
 # fallback fonts.js/record.js use for a missing glyph.
-CHARS = '賃走運空車実支払高速早朝割障予約経由地迎円東京距離時間速度増?'
-SIZES = (32, 34, 36, 46, 52)
+CHARS = ('賃走運空車実支払高速早朝割障予約経由地迎円東京距離時間速度増'
+         # dopamine mode: cut-in words, combo / next-milestone labels,
+         # and digits so mixed labels draw in one run
+         '初乗突破大台限界万超入次残りえコンボ0123456789,Lv.! ?')
+SIZES = (32, 34, 36, 46, 52, 64)
 ATLAS_W = 1024
 
 
@@ -57,13 +60,17 @@ def bake(size):
     for i, ch in enumerate(CHARS):
         x = (i % cols) * cell
         y = (i // cols) * cell
-        mask = font.getmask(ch)
-        mw, mh = mask.size
-        raw = bytes(mask)
-        for ry in range(min(mh, cell)):
-            src = raw[ry * mw: ry * mw + min(mw, cell)]
+        # Draw into the em cell so low glyphs (comma, period) sit on
+        # the baseline instead of at the top of a tight mask bbox.
+        img = Image.new('L', (cell, cell), 0)
+        # anchor 'ls': left edge on the baseline, which sits
+        # 0.875em below the cell top (bearingY below).
+        ImageDraw.Draw(img).text((0, round(size * 0.875)), ch,
+                                 font=font, fill=255, anchor='ls')
+        raw = img.tobytes()
+        for ry in range(cell):
             dst = (y + ry) * ATLAS_W + x
-            alpha[dst:dst + len(src)] = src
+            alpha[dst:dst + cell] = raw[ry * cell:(ry + 1) * cell]
         # [x, y, w, h, bearingX, bearingY, advance]: the em box sits
         # 0.875em above the baseline, as in the full Japanese atlas.
         glyphs[ord(ch)] = [x, y, cell, cell, 0, -round(size * 0.875),

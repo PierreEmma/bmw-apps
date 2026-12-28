@@ -1,5 +1,5 @@
 {
-  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares",
+  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, plus a dopamine mode with fare cut-ins and cabin ambient-light cycling",
   "id": "taxi_meter",
   "loggingId": "OA9E",
   "mguHmi": [
@@ -55,6 +55,28 @@
         ]
       ],
       "type": "choice"
+    },
+    {
+      "default": "dopa",
+      "key": "meterStyle",
+      "label": "Meter style",
+      "options": [
+        [
+          "yazaki",
+          "Yazaki (real meter)"
+        ],
+        [
+          "dopa",
+          "Dopamine (rainbow + cut-ins)"
+        ]
+      ],
+      "type": "choice"
+    },
+    {
+      "default": true,
+      "key": "ambientLed",
+      "label": "Cabin LED follows dopamine mode",
+      "type": "bool"
     },
     {
       "default": 173.7,
@@ -192,11 +214,21 @@
     }
   ],
   "signals": {
+    "de.bmw.body.interiorillumination.AmbientLight": {
+      "_optional": "cabin LED colour for dopamine mode (the car's own profile field)",
+      "ambientLightActive": "rs",
+      "currentInteriorLightProfile": "rsw"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_optional": "cabin LED colour slots on cars with ComfortFunctionIuK",
+      "ambientLightInteriorColour": "w",
+      "statusAmbientLightInteriorColour": "rs"
+    },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs"
     }
   },
   "title": "Taxi Meter",
   "vendor": "custom",
-  "version": "0.1.1"
+  "version": "0.2.0"
 }

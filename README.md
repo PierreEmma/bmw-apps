@@ -34,13 +34,32 @@ Time-of-day rules use each city's actual local time (EU/US DST rules
 computed from UTC), so driving in Tokyo at night shows the Paris
 afternoon tarif and the NYC morning state.
 
+Two meter styles (setting **Meter style**): the Yazaki face above,
+and **Dopamine** (default since 0.2.0) - flowing rainbow bands,
+striped next-step bar, combo/level counter, amount remaining to the
+next cut-in, and a slanted cut-in band when the Tokyo fare crosses
+1,000 / 2,500 / 5,000 / 7,500 / 10,000 yen (once per trip; fees and
+the disability discount count, as they move the displayed fare).
+With **Cabin LED follows dopamine mode** on, the cabin ambient light
+cycles its colour slots while dopamine mode is on and flashes at
+each cut-in, through the same SOME/IP fields the car's own menu
+uses (`AmbientLight.currentInteriorLightProfile`, or the
+`ComfortFunctionIuK` colour slots on cars that report those) - no
+diagnostic writes. The driver's own colour is put back when the
+mode or the LED setting is switched off. Which colour a slot number
+is depends on the car.
+
 Status: installed and run on a real car (BMW F44, iDrive 7) on
 2026-12-28. The first build's Japanese labels were blank there:
 they were pixel-image sprites, and the Store renderer's native
 dialect refuses pixel-image uploads (op 18 is upstream only).
 0.1.1 draws them as glyph-atlas text from a small Japanese atlas
 (`kit/runtime/fonts/japanese.json`, baked by
-`tools/make_japanese_atlas.py`); in-car re-check pending.
+`tools/make_japanese_atlas.py`), confirmed on the car the same day.
+0.2.0 adds the dopamine style and fixes the next-step bar, which
+could stay pinned near full: it now measures from the last
+increment to the next threshold and returns to 0 at every
+increment. Dopamine style and LED cycling await in-car check.
 Verified 2026-12-27:
 `python3 kit/tools/build.py taxi_meter --preview-only` stages
 the full package (app code, kit runtime, manifest with the

@@ -57,6 +57,15 @@ function createMeter(rates) {
       fareYen: night ? Math.round(rates.initialYen * rates.nightMultiplier) : rates.initialYen,
       distanceStepsCharged: 0,
       timeStepsCharged: 0,
+      // Progress bar: measured from the last increment (of either
+      // kind) towards whichever threshold comes next, so the bar
+      // returns to 0 at every increment. Spans are the distance /
+      // low-speed seconds remaining to the next threshold, recorded
+      // when the baselines are set.
+      progressBaseDistance: 0,
+      progressBaseLowSeconds: 0,
+      progressSpanDistance: rates.initialMeters,
+      progressSpanLowSeconds: rates.lowSpeedStepSeconds,
       nightAtStart: night,
       // Highway driving: the time-distance charge does not apply.
       timeChargeEnabled: true
@@ -89,17 +98,57 @@ function createMeter(rates) {
   }
 
   function charge(atMs) {
+    var charged = false;
     var over = state.distanceMeters - rates.initialMeters;
     var distSteps = over > 0 ? Math.ceil(over / rates.stepMeters) : 0;
     while (state.distanceStepsCharged < distSteps) {
       state.fareYen += unitYen(atMs);
       state.distanceStepsCharged += 1;
+      charged = true;
     }
     var timeSteps = Math.floor(state.lowSpeedSeconds / rates.lowSpeedStepSeconds);
     while (state.timeStepsCharged < timeSteps) {
       state.fareYen += unitYen(atMs);
       state.timeStepsCharged += 1;
+      charged = true;
     }
+    if (charged) {
+      state.progressBaseDistance = state.distanceMeters;
+      state.progressBaseLowSeconds = state.lowSpeedSeconds;
+      state.progressSpanDistance = rates.initialMeters
+        + state.distanceStepsCharged * rates.stepMeters
+        - state.distanceMeters;
+      state.progressSpanLowSeconds = (state.timeStepsCharged + 1)
+        * rates.lowSpeedStepSeconds - state.lowSpeedSeconds;
+    }
+  }
+
+  /*
+   * Fraction of the way to the next increment, for the bar. Distance
+   * and low-speed time accumulate towards separate thresholds; the
+   * next increment comes from whichever fills first, so while the
+   * time charge is accumulating (at or below the low-speed limit)
+   * the bar shows the fuller of the two. While driving faster the
+   * time side is frozen and must not pin the bar near full - the
+   * next increment then comes from distance alone. Either way the
+   * baselines reset at every increment, so the bar returns to 0.
+   */
+  function progress() {
+    if (!state) return 0;
+    function frac(done, span) {
+      if (span <= 0) return done > 0 ? 1 : 0;
+      var f = done / span;
+      return f < 0 ? 0 : f > 1 ? 1 : f;
+    }
+    var distFrac = frac(state.distanceMeters - state.progressBaseDistance,
+      state.progressSpanDistance);
+    var timeAccumulating = state.timeChargeEnabled
+      && state.lastSpeedKmh != null
+      && state.lastSpeedKmh <= rates.lowSpeedKmh;
+    if (!timeAccumulating) return distFrac;
+    var timeFrac = frac(state.lowSpeedSeconds - state.progressBaseLowSeconds,
+      state.progressSpanLowSeconds);
+    return Math.max(distFrac, timeFrac);
   }
 
   function snapshot(atMs) {
@@ -111,6 +160,7 @@ function createMeter(rates) {
       elapsedSeconds: Math.max(0, (atMs - state.startedAtMs) / 1000),
       lowSpeedSeconds: state.lowSpeedSeconds,
       speedKmh: state.lastSpeedKmh,
+      progress: progress(),
       night: isNight(new Date(atMs), rates),
       timeChargeEnabled: state.timeChargeEnabled
     };

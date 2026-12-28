@@ -9,6 +9,19 @@ var fare = require('./fare');
 
 var CITIES = ['tokyo', 'paris', 'nyc'];
 
+/* Dopamine-mode cut-ins: shown once per trip when the displayed Tokyo
+ * fare crosses each amount (the three meters run together, so the
+ * cut-in is keyed to the Tokyo fare whatever city is on screen; fees
+ * and the disability discount count, as they move the displayed
+ * fare). `slot` is the ambient-light colour slot flashed for it. */
+var MILESTONES = [
+  { at: 1000, text: '初乗り突破!!', latin: '', bg: '#0057ff', bg2: '#00cfff', slot: 3 },
+  { at: 2500, text: '突入!!', latin: 'FEVER ', bg: '#ff004c', bg2: '#ff8a00', slot: 6 },
+  { at: 5000, text: '大台突破!!', latin: '', bg: '#7c00ff', bg2: '#ff00c8', slot: 9 },
+  { at: 7500, text: '限界突破!!', latin: '', bg: '#000000', bg2: '#ff004c', slot: 1 },
+  { at: 10000, text: '万超え', latin: ' LEGEND!!', bg: '#b8860b', bg2: '#ffee00', slot: 5 }
+];
+
 /* Demo drive profile: flowing, a stop, crawling, flowing, a stop.
  * [seconds, km/h] segments, repeated. Used when the kit is feeding
  * demo data and the demoProfile setting is on, so the meter can be
@@ -62,9 +75,14 @@ function createTrip(opts) {
     parisSupp: false, // 5th passenger supplement: 5.50 EUR
     startedAtMs: 0,
     lastSpeedKmh: null,
-    demo: false
+    demo: false,
+    combo: 0,          // fare steps taken this trip (dopamine mode)
+    lastFareUpAtMs: 0
   };
   var meters = null;
+  var prevMeterYen = null;   // Tokyo meter fare at the last poll
+  var prevShownYen = null;   // displayed Tokyo fare at the last poll
+  var shownMilestones = {};  // at -> true, once per trip
 
   function reset() {
     trip.mode = 'kuusha';
@@ -77,7 +95,12 @@ function createTrip(opts) {
     trip.parisSupp = false;
     trip.startedAtMs = 0;
     trip.lastSpeedKmh = null;
+    trip.combo = 0;
+    trip.lastFareUpAtMs = 0;
     meters = null;
+    prevMeterYen = null;
+    prevShownYen = null;
+    shownMilestones = {};
   }
 
   function startHired(nowMs) {
@@ -92,6 +115,11 @@ function createTrip(opts) {
     meters.tokyo.setTimeChargeEnabled(!trip.highway);
     trip.startedAtMs = nowMs;
     trip.mode = 'jissha';
+    trip.combo = 0;
+    trip.lastFareUpAtMs = 0;
+    prevMeterYen = null;
+    prevShownYen = null;
+    shownMilestones = {};
   }
 
   /* The big side buttons. Returns the new mode. */
@@ -183,12 +211,12 @@ function createTrip(opts) {
     var s = snapshots(nowMs);
     if (!s) return 0;
     if (trip.city === 'tokyo') {
-      var d = s.tokyo.distanceMeters;
-      var distFrac = d <= 1000
-        ? d / 1000
-        : ((d - 1000) % 232) / 232;
-      var timeFrac = (s.tokyo.lowSpeedSeconds % 85) / 85;
-      return Math.max(distFrac, trip.highway ? 0 : timeFrac);
+      /* fare.js measures from the last increment to the next
+       * threshold (distance or low-speed time, whichever fills
+       * first) and resets to 0 at every increment. The old
+       * max(distance %, time %) pinned the bar near full whenever
+       * one accumulator sat high while the other charged. */
+      return s.tokyo.progress;
     }
     if (trip.city === 'paris') {
       // No discrete steps: show progress to the 8 EUR minimum, then
@@ -197,6 +225,50 @@ function createTrip(opts) {
       return s.paris.fareEur - Math.floor(s.paris.fareEur);
     }
     return (s.nyc.units % 5) / 5;
+  }
+
+  /*
+   * Fare-up / milestone events since the last poll, for the dopamine
+   * mode's pop and cut-ins. Call after feeding samples and after any
+   * button that moves the fare. Returns a list of
+   * { type: 'fareUp', steps } and { type: 'milestone', milestone }.
+   * The first poll of a trip only sets the baseline (the initial
+   * fare is not a combo step, and a pickup fee already on at the
+   * start does not fire a cut-in until the fare crosses upwards).
+   */
+  function poll(nowMs) {
+    var events = [];
+    var f = fares(nowMs);
+    if (!f) { prevMeterYen = null; prevShownYen = null; return events; }
+    var meterYen = f.snap.tokyo.fareYen;
+    if (prevMeterYen != null && meterYen > prevMeterYen) {
+      var steps = Math.max(1, Math.round((meterYen - prevMeterYen) / 100));
+      trip.combo += steps;
+      trip.lastFareUpAtMs = nowMs;
+      events.push({ type: 'fareUp', steps: steps, combo: trip.combo });
+    }
+    if (prevShownYen != null && f.tokyo > prevShownYen) {
+      for (var i = 0; i < MILESTONES.length; i++) {
+        var m = MILESTONES[i];
+        if (prevShownYen < m.at && f.tokyo >= m.at && !shownMilestones[m.at]) {
+          shownMilestones[m.at] = true;
+          events.push({ type: 'milestone', milestone: m });
+        }
+      }
+    }
+    prevMeterYen = meterYen;
+    prevShownYen = f.tokyo;
+    return events;
+  }
+
+  /* The next cut-in above the current displayed Tokyo fare, or null. */
+  function nextMilestone(nowMs) {
+    var f = fares(nowMs);
+    if (!f) return MILESTONES[0];
+    for (var i = 0; i < MILESTONES.length; i++) {
+      if (f.tokyo < MILESTONES[i].at) return MILESTONES[i];
+    }
+    return null;
   }
 
   function view(nowMs) {
@@ -223,7 +295,11 @@ function createTrip(opts) {
         shogai: trip.shogai, yoyaku: trip.yoyaku, geisha: trip.geisha,
         keiyuchi: trip.keiyuchi,
         parisResa: trip.parisResa, parisSupp: trip.parisSupp
-      }
+      },
+      combo: trip.combo,
+      level: 1 + Math.floor(trip.combo / 5),
+      lastFareUpAtMs: trip.lastFareUpAtMs,
+      nextMilestone: nextMilestone(nowMs)
     };
   }
 
@@ -234,6 +310,8 @@ function createTrip(opts) {
     pressBottom: pressBottom,
     cycleCity: cycleCity,
     sample: sample,
+    poll: poll,
+    nextMilestone: nextMilestone,
     view: view,
     reset: reset
   };
@@ -241,6 +319,7 @@ function createTrip(opts) {
 
 module.exports = {
   CITIES: CITIES,
+  MILESTONES: MILESTONES,
   createTrip: createTrip,
   demoSpeed: demoSpeed,
   fmtYen: fmtYen,

@@ -1,39 +1,123 @@
 'use strict';
 /*
  * Offline preview: runs the real main.js against stub mgu/car modules
- * but the real kit Recorder, drives a demo trip, and rasterises one
- * frame per city through the kit's own software playback
- * (record.play into canvas.js), so glyph-atlas text - including the
- * Japanese labels - is drawn exactly as the software path draws it.
+ * but the real kit Recorder, drives a demo trip, and rasterises frames
+ * through the kit's own software playback (record.play into canvas.js),
+ * so glyph-atlas text - including the Japanese labels - is drawn
+ * exactly as the software path draws it.
  *
- *   node tools/preview.js        (writes preview/taxi-*.png)
+ *   node tools/preview.js
+ *     preview/taxi-{tokyo,paris,nyc}.png  Yazaki style, three cities
+ *     preview/taxi-dopa.png               dopamine style
+ *     preview/taxi-cutin.png              dopamine style, 2,500 yen cut-in
  */
-var Module=require('module'), path=require('path'), fs=require('fs');
-var ROOT=path.join(__dirname,'..');
-var rec=require(path.join(ROOT,'kit/runtime/record'));
-var Canvas=require(path.join(ROOT,'kit/runtime/canvas')).Canvas;
-var fakeNow=new Date(2026,11,28,12,0,0).getTime(); Date.now=function(){return fakeNow;};
-var clicks={}, intervalCb=null, loopFn=null, lastRec=null;
-var settings={city:'tokyo',fxEur:173.7,fxUsd:161.9,pickupYen:500,demoProfile:true,theme:'m_tricolour',layout:'full',renderer:'auto',demo:'on'};
-var ctx={ui:{onClick:function(id,fn){clicks[id]=fn;},image:function(n,cv){lastRec=cv;return Promise.resolve();}},
- settings:{get:function(k){return settings[k];},set:function(k,v){settings[k]=v;}},
- log:{info:function(){},warn:function(m){console.error('warn',m);}},
- canvas:function(w,h){var r=new rec.Recorder(w,h); r.own=true; return r;},
- loop:function(n,f,fn){loopFn=fn;}, hideButton:function(){}, theme:function(){return{};}};
-var stubs={'./kit/mgu':{run:function(s){s.start(ctx);}},
- './kit/car':function(){this.onSample=function(){};this.data=function(){return{speed:38,demo:true};};}};
-var orig=Module._load;
-Module._load=function(r){ if(stubs[r]) return stubs[r]; return orig.apply(this,arguments); };
-var origSI=global.setInterval; global.setInterval=function(cb){intervalCb=cb;return{unref:function(){}};};
-require(path.join(ROOT,'apps/taxi_meter/main.js'));
-global.setInterval=origSI;
-clicks.BTN_ACTION();
-for(var s=0;s<1170;s++){fakeNow+=1000; if(intervalCb){intervalCb();intervalCb();}}
-['tokyo','paris','nyc'].forEach(function(city,i){
-  if(i>0) clicks.BTN_PAGE();
-  loopFn();
-  var cv=new Canvas(1600,520);
-  rec.play(lastRec.words(),cv);
-  fs.writeFileSync(path.join(ROOT,'preview','taxi-'+city+'.png'),cv.png());
-  console.log(city,'words',lastRec.words().length,'atlases',Array.from(lastRec.atlases),'images',Array.from(lastRec.images));
-});
+var Module = require('module'), path = require('path'), fs = require('fs');
+var ROOT = path.join(__dirname, '..');
+var rec = require(path.join(ROOT, 'kit/runtime/record'));
+var Canvas = require(path.join(ROOT, 'kit/runtime/canvas')).Canvas;
+var logic = require(path.join(ROOT, 'apps/taxi_meter/logic'));
+
+var fakeNow = 0;
+var realNow = Date.now;
+Date.now = function () { return fakeNow; };
+
+/* When does the demo drive cross 2,500 yen? Simulate the same trip
+ * logic.js runs in the app, so the cut-in frame lands mid-cut-in. */
+function cutinSecond() {
+  var trip = logic.createTrip({});
+  var t0 = new Date(2026, 11, 28, 12, 0, 0).getTime();
+  trip.press('jissha', t0);
+  trip.poll(t0);
+  for (var s = 0; s < 3600; s += 0.5) {
+    trip.sample(t0 + s * 1000, logic.demoSpeed(s), true);
+    var ev = trip.poll(t0 + s * 1000);
+    for (var i = 0; i < ev.length; i++) {
+      if (ev[i].type === 'milestone' && ev[i].milestone.at === 2500) return s;
+    }
+  }
+  return 600;
+}
+
+function runScenario(style, driveSeconds, frames) {
+  fakeNow = new Date(2026, 11, 28, 12, 0, 0).getTime();
+  var clicks = {}, intervalCb = null, loopFn = null, lastRec = null;
+  var settings = {
+    city: 'tokyo', fxEur: 173.7, fxUsd: 161.9, pickupYen: 500,
+    demoProfile: true, theme: 'm_tricolour', layout: 'full',
+    renderer: 'auto', demo: 'on', meterStyle: style, ambientLed: false
+  };
+  var ctx = {
+    ui: {
+      onClick: function (id, fn) { clicks[id] = fn; },
+      image: function (n, cv) { lastRec = cv; return Promise.resolve(); }
+    },
+    settings: {
+      get: function (k) { return settings[k]; },
+      set: function (k, v) { settings[k] = v; },
+      onChange: function () {}
+    },
+    log: { info: function () {}, warn: function (m) { console.error('warn', m); } },
+    canvas: function (w, h) { var r = new rec.Recorder(w, h); r.own = true; return r; },
+    loop: function (n, f, fn) { loopFn = fn; },
+    hideButton: function () {},
+    theme: function () { return {}; },
+    signals: {
+      proxy: function () { return Promise.reject(new Error('preview')); },
+      watch: function () { return Promise.resolve({ proxy: null, error: 'preview' }); },
+      set: function () { return Promise.resolve(); },
+      on: function () { return Promise.resolve(); },
+      onAvailable: function () { return Promise.resolve(); }
+    },
+    onPanic: function () {}
+  };
+  var stubs = {
+    './kit/mgu': { run: function (s) { s.start(ctx); } },
+    './kit/car': function () {
+      this.onSample = function () {};
+      this.data = function () { return { speed: 38, demo: true }; };
+    }
+  };
+  var orig = Module._load;
+  Module._load = function (r) {
+    if (stubs[r]) return stubs[r];
+    return orig.apply(this, arguments);
+  };
+  var origSI = global.setInterval;
+  global.setInterval = function (cb) { intervalCb = cb; return { unref: function () {} }; };
+  ['main.js', 'logic.js', 'fare.js', 'ambient.js'].forEach(function (f) {
+    delete require.cache[path.join(ROOT, 'apps/taxi_meter', f)];
+  });
+  require(path.join(ROOT, 'apps/taxi_meter/main.js'));
+  global.setInterval = origSI;
+  Module._load = orig;
+
+  clicks.BTN_ACTION(); // vacant -> hired
+  var steps = Math.floor(driveSeconds * 2);
+  for (var s = 0; s < steps; s++) {
+    fakeNow += 500;
+    if (intervalCb) intervalCb();
+  }
+  frames.forEach(function (frame) {
+    if (frame.cityClicks) {
+      for (var c = 0; c < frame.cityClicks; c++) clicks.BTN_PAGE();
+    }
+    if (frame.advanceMs) fakeNow += frame.advanceMs;
+    loopFn();
+    var cv = new Canvas(1600, 520);
+    rec.play(lastRec.words(), cv);
+    fs.writeFileSync(path.join(ROOT, 'preview', frame.file), cv.png());
+    console.log(frame.file, 'words', lastRec.words().length,
+      'atlases', Array.from(lastRec.atlases), 'images', Array.from(lastRec.images));
+  });
+}
+
+runScenario('yazaki', 1170, [
+  { file: 'taxi-tokyo.png' },
+  { file: 'taxi-paris.png', cityClicks: 1 },
+  { file: 'taxi-nyc.png', cityClicks: 1 }
+]);
+runScenario('dopa', 1170, [{ file: 'taxi-dopa.png' }]);
+var cs = cutinSecond();
+console.log('2500 yen cut-in at demo second', cs);
+runScenario('dopa', cs, [{ file: 'taxi-cutin.png', advanceMs: 600 }]);
+Date.now = realNow;

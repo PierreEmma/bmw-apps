@@ -102,4 +102,39 @@ assert.strictEqual(logic.fmtEur(16.79), '16,79');
 assert.strictEqual(logic.fmtUsd(22), '22.00');
 assert.strictEqual(logic.fmtClock(1170), '19:30');
 
+/* Dopamine mode: combo steps and milestone cut-ins, once per trip. */
+var dt = logic.createTrip({});
+dt.press('jissha', noon);
+assert.deepStrictEqual(dt.poll(noon), [], 'first poll sets the baseline');
+var dtEnd = drive(dt, noon, [[40, 270]]); // 3 km -> 500 + 9 steps = 1400
+var dev = dt.poll(dtEnd);
+assert.strictEqual(dt.view(dtEnd).fares.tokyo, 1400);
+assert.strictEqual(dt.view(dtEnd).combo, 9, 'combo ' + dt.view(dtEnd).combo);
+assert.strictEqual(dt.view(dtEnd).level, 2);
+var miles = dev.filter(function (e) { return e.type === 'milestone'; });
+assert.strictEqual(miles.length, 1, 'one cut-in crossing 1000');
+assert.strictEqual(miles[0].milestone.at, 1000);
+assert.deepStrictEqual(dt.poll(dtEnd), [], 'no repeat events');
+assert.strictEqual(dt.view(dtEnd).nextMilestone.at, 2500);
+/* Pickup fee crossing a milestone fires its cut-in too. */
+dt.pressBottom(5); // +500 -> 1900, no crossing
+assert.strictEqual(dt.poll(dtEnd).filter(function (e) {
+  return e.type === 'milestone';
+}).length, 0);
+dt.pressBottom(3); // +500 -> 2400, still below 2500
+dt.poll(dtEnd);
+var dtEnd2 = drive(dt, dtEnd, [[40, 60]]); // +0.67 km, fare steps past 2500
+var miles2 = dt.poll(dtEnd2).filter(function (e) { return e.type === 'milestone'; });
+assert.strictEqual(miles2.length, 1);
+assert.strictEqual(miles2[0].milestone.at, 2500);
+/* Vacant resets combo and cut-ins for the next trip. */
+dt.press('kuusha', dtEnd2);
+assert.strictEqual(dt.view(dtEnd2).combo, 0);
+dt.press('jissha', dtEnd2);
+dt.poll(dtEnd2);
+var dtEnd3 = drive(dt, dtEnd2, [[40, 270]]);
+var miles3 = dt.poll(dtEnd3).filter(function (e) { return e.type === 'milestone'; });
+assert.strictEqual(miles3.length, 1, 'cut-in fires again next trip');
+assert.strictEqual(miles3[0].milestone.at, 1000);
+
 console.log('all logic tests passed');
