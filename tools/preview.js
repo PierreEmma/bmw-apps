@@ -10,6 +10,7 @@
  *     preview/taxi-{tokyo,paris,nyc}.png  Yazaki style, three cities
  *     preview/taxi-dopa.png               dopamine style
  *     preview/taxi-cutin.png              dopamine style, 2,500 yen cut-in
+ *     preview/taxi-flash.png              dopamine style, cut-in screen flash
  */
 var Module = require('module'), path = require('path'), fs = require('fs');
 var ROOT = path.join(__dirname, '..');
@@ -44,7 +45,8 @@ function runScenario(style, driveSeconds, frames) {
   var settings = {
     city: 'tokyo', fxEur: 173.7, fxUsd: 161.9, pickupYen: 500,
     demoProfile: true, theme: 'm_tricolour', layout: 'full',
-    renderer: 'auto', demo: 'on', meterStyle: style, ambientLed: false
+    renderer: 'auto', demo: 'on', meterStyle: style, ambientLed: false,
+    screenFlash: 'on'
   };
   var ctx = {
     ui: {
@@ -84,7 +86,7 @@ function runScenario(style, driveSeconds, frames) {
   };
   var origSI = global.setInterval;
   global.setInterval = function (cb) { intervalCb = cb; return { unref: function () {} }; };
-  ['main.js', 'logic.js', 'fare.js', 'ambient.js'].forEach(function (f) {
+  ['main.js', 'logic.js', 'fare.js', 'ambient.js', 'flash.js'].forEach(function (f) {
     delete require.cache[path.join(ROOT, 'apps/taxi_meter', f)];
   });
   require(path.join(ROOT, 'apps/taxi_meter/main.js'));
@@ -119,5 +121,8 @@ runScenario('yazaki', 1170, [
 runScenario('dopa', 1170, [{ file: 'taxi-dopa.png' }]);
 var cs = cutinSecond();
 console.log('2500 yen cut-in at demo second', cs);
-runScenario('dopa', cs, [{ file: 'taxi-cutin.png', advanceMs: 600 }]);
+runScenario('dopa', cs, [
+  { file: 'taxi-flash.png', advanceMs: 80 },
+  { file: 'taxi-cutin.png', advanceMs: 520 }
+]);
 Date.now = realNow;

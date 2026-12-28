@@ -18,6 +18,7 @@ var mgu = require('./kit/mgu');
 var Car = require('./kit/car');
 var logic = require('./logic');
 var ambientMod = require('./ambient');
+var flashMod = require('./flash');
 
 var W = 1600, H = 520;
 
@@ -74,6 +75,7 @@ mgu.run({
 
     /* Dopamine mode: cut-in overlay state and the cabin LED. */
     var cutin = null; // { milestone, startedAtMs }
+    var fareFlashAt = null; // { combo, atMs } for the screen flash
     var ambient = ambientMod.createAmbient(ctx.signals, log);
     var ambientStarted = false;
     function dopa() { return settings.get('meterStyle') === 'dopa'; }
@@ -89,6 +91,9 @@ mgu.run({
         if (e.type === 'milestone') {
           cutin = { milestone: e.milestone, startedAtMs: nowMs };
           if (dopa()) ambient.flash(e.milestone.slot);
+        }
+        if (e.type === 'fareUp' && dopa()) {
+          fareFlashAt = { combo: e.combo, atMs: nowMs };
         }
       });
     }
@@ -390,6 +395,26 @@ mgu.run({
           function () { trip.press(action, Date.now()); pollEvents(Date.now()); render(); },
           'side-' + action);
       });
+
+      /* screen flash: a full-face rectangle pulse on fare-ups and
+       * during cut-ins (dopamine mode only, setting-gated). Drawn
+       * under the cut-in band so the band stays readable. */
+      if (dp) {
+        var strength = settings.get('screenFlash') || 'on';
+        var fl = fareFlashAt
+          ? flashMod.fareFlash(fareFlashAt.combo, nowMs - fareFlashAt.atMs, strength)
+          : null;
+        if (cutin) {
+          var cf = flashMod.cutinFlash(nowMs - cutin.startedAtMs, strength,
+            cutin.milestone.bg2 || cutin.milestone.bg);
+          if (cf && (!fl || cf.alpha > fl.alpha)) fl = cf;
+        }
+        if (fl) {
+          cv.alpha(fl.alpha);
+          cv.fillRect(0, 0, W, H, fl.color);
+          cv.alpha(1);
+        }
+      }
 
       /* milestone cut-in: a slanted band across the whole face */
       if (dp && cutin) {

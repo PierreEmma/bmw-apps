@@ -1,5 +1,5 @@
 {
-  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, plus a dopamine mode with fare cut-ins and cabin ambient-light cycling",
+  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, plus a dopamine mode with fare cut-ins, screen flashes and cabin ambient-light cycling",
   "id": "taxi_meter",
   "loggingId": "OA9E",
   "mguHmi": [
@@ -77,6 +77,26 @@
       "key": "ambientLed",
       "label": "Cabin LED follows dopamine mode",
       "type": "bool"
+    },
+    {
+      "default": "on",
+      "key": "screenFlash",
+      "label": "Screen flash (dopamine mode)",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "on",
+          "On"
+        ],
+        [
+          "strong",
+          "Strong"
+        ]
+      ],
+      "type": "choice"
     },
     {
       "default": 173.7,
@@ -230,5 +250,5 @@
   },
   "title": "Taxi Meter",
   "vendor": "custom",
-  "version": "0.2.0"
+  "version": "0.2.1"
 }

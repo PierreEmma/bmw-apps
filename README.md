@@ -40,6 +40,11 @@ striped next-step bar, combo/level counter, amount remaining to the
 next cut-in, and a slanted cut-in band when the Tokyo fare crosses
 1,000 / 2,500 / 5,000 / 7,500 / 10,000 yen (once per trip; fees and
 the disability discount count, as they move the displayed fare).
+Since 0.2.1 the whole face also flashes (setting **Screen flash
+(dopamine mode)**: Off / On / Strong, default On): a ~300 ms
+white/yellow pulse at every fare step, a double gold pulse every
+fifth combo step, and four pulses in the milestone colour across
+each cut-in. Yazaki style never flashes.
 With **Cabin LED follows dopamine mode** on, the cabin ambient light
 cycles its colour slots while dopamine mode is on and flashes at
 each cut-in, through the same SOME/IP fields the car's own menu
