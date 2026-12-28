@@ -327,11 +327,14 @@ mgu.run({
       }
     }
 
-    /* Slanted band for cut-ins and plain 500-yen slot marks.
-     * Cut-ins get the full-height band with their words; plain
-     * marks a smaller purple band. A losing 2,500-yen spin shows
-     * the revival banner, then spins the reels again. */
-    function drawBand(cv, nowMs) {
+    /* Cut-in / slot overlay. With the slot on, the machine takes
+     * over most of the meter face (~70% of the screen): three big
+     * white reels side by side, the fare kept small at the top,
+     * the physical buttons on the right left visible and usable.
+     * Cut-ins, plain 500-yen marks and the revival spin all use
+     * the same big panel. With the slot off, a cut-in is the old
+     * slanted band with its words. */
+    function drawBand(cv, nowMs, view) {
       var age = nowMs - cutin.startedAtMs;
       var bandMs = cutinBandMs(cutin);
       if (age > bandMs) { cutin = null; return; }
@@ -339,9 +342,6 @@ mgu.run({
       var slot = cutin.slot;
       var bg = m ? m.bg : '#4a0072';
       var bg2 = m ? m.bg2 : '#ff00c8';
-      var slide = age < 250 ? (age / 250 - 1) * W
-        : age > bandMs - 250 ? (age - (bandMs - 250)) / 250 * W : 0;
-      var cy = H / 2, bh2 = m ? 110 : 88, skew = 90;
       var timing = slot && slot.revival
         ? slotMod.revivalTiming(slot.reels, slot.revival.reels) : null;
       var inRevival = !!(timing && age >= timing.bannerAt);
@@ -363,14 +363,18 @@ mgu.run({
         ? (Math.floor(age / 140) % 2 ? '#c0392b' : '#7c00ff')
         : reach
           ? (Math.floor(age / 180) % 2 ? '#c0392b' : '#b8860b') : bg;
-      cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
-        [slide + W + skew, cy - bh2], [slide, cy - bh2]], bandBg);
-      cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
-        [slide + W + 14, cy + bh2 - 14], [slide - skew + 14, cy + bh2 - 14]], bg2);
-      cv.quad([[slide + 14, cy - bh2 + 14], [slide + W + skew - 14, cy - bh2 + 14],
-        [slide + W + skew, cy - bh2], [slide, cy - bh2]], bg2);
       var amount = logic.fmtYen(cutin.at) + '円';
       if (!slot) {
+        /* Slot off: the old slanted cut-in band. */
+        var slide = age < 250 ? (age / 250 - 1) * W
+          : age > bandMs - 250 ? (age - (bandMs - 250)) / 250 * W : 0;
+        var cy = H / 2, bh2 = 110, skew = 90;
+        cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
+          [slide + W + skew, cy - bh2], [slide, cy - bh2]], bandBg);
+        cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
+          [slide + W + 14, cy + bh2 - 14], [slide - skew + 14, cy + bh2 - 14]], bg2);
+        cv.quad([[slide + 14, cy - bh2 + 14], [slide + W + skew - 14, cy - bh2 + 14],
+          [slide + W + skew, cy - bh2], [slide, cy - bh2]], bg2);
         var words = (m.latin || '') + m.text;
         drawLabel(cv, amount, 64, W / 2 + slide, cy - 42, '#ffffff', bg);
         if (/[\u3000-\u9fff]/.test(words) && m.latin) {
@@ -382,51 +386,82 @@ mgu.run({
         }
         return;
       }
-      drawLabel(cv, amount, m ? 52 : 44, W / 2 + slide,
-        cy - (m ? 76 : 60), '#ffffff', bg);
+      /* Big slot panel over the meter face. It slides in from the
+       * left and back out at the end; the right-hand physical
+       * buttons stay uncovered. A dummy target absorbs taps on
+       * the panel so the buttons under it do not fire. */
+      var pw = 1108, ph = 464;
+      var pslide = age < 250 ? (age / 250 - 1) * (pw + 80)
+        : age > bandMs - 250 ? (age - (bandMs - 250)) / 250 * (pw + 80) : 0;
+      var px = 36 + pslide, py = 28;
+      cv.roundRect(px, py, pw, ph, 18, bandBg);
+      cv.strokeRoundRect(px, py, pw, ph, 18, 6, bg2);
+      cv.strokeRoundRect(px + 10, py + 10, pw - 20, ph - 20, 14, 3, '#ffffff');
+      target(cv, px, py, pw, ph, function () {}, 'slot-overlay');
+      /* Top strip: the mark that fired, the cut-in words, and the
+       * live fare / distance / speed kept small. */
+      drawLabel(cv, amount, 52, px + 170, py + 50, '#ffffff', bandBg);
+      if (m && m.latin) {
+        cv.text(m.latin, px + pw / 2 - 8, py + 66, 44, '#ffee00',
+          { align: 'right', font: 'bold', literal: true });
+        drawLabel(cv, m.text, 44, px + pw / 2 + 110, py + 50, '#ffee00', bandBg);
+      } else {
+        drawLabel(cv, m ? m.text : 'スロット!!', 44, px + pw / 2, py + 50,
+          '#ffee00', bandBg);
+      }
+      if (view && view.fares) {
+        drawLabel(cv, logic.fmtYen(view.fares.tokyo) + '円', 40,
+          px + pw - 150, py + 42, '#ffffff', bandBg);
+      }
+      if (view) {
+        cv.text((view.distanceMeters / 1000).toFixed(2) + ' km · '
+          + (view.speedKmh == null ? '--' : Math.round(view.speedKmh))
+          + ' km/h', px + pw - 36, py + 84, 24, '#ffffff',
+          { align: 'right', font: 'bold', literal: true });
+      }
+      /* The machine: dark cabinet, three big white reels. */
+      var mx = px + 44, my = py + 96, mw = pw - 88, mh = 272;
+      cv.roundRect(mx, my, mw, mh, 16, '#12002b');
+      cv.strokeRoundRect(mx, my, mw, mh, 16, 6, '#ffd700');
       var finalWin = second ? slot.revival.win : slot.win;
       var discount = second ? slot.revival.discountYen : slot.discountYen;
+      var rw = 300, rh = 216, rgap = 36;
+      var rx0 = mx + (mw - (rw * 3 + rgap * 2)) / 2, ry = my + 28;
       for (var ri = 0; ri < 3; ri++) {
-        var rx = W / 2 + slide + (ri - 1) * 104 - 44;
+        var rx = rx0 + ri * (rw + rgap);
         var stopped = inBanner || age >= stops[ri];
         var crawling = reach && ri === 2;
         var face = stopped ? reels[ri]
           : slotMod.spinningFace(spinAge, ri, crawling);
         var jitter = stopped ? 0
           : Math.round(Math.sin(spinAge / (crawling ? 90 : 28) + ri * 2)
-            * (crawling ? 9 : 5));
-        cv.roundRect(rx, cy - 42 + jitter, 88, 84, 10, '#ffffff');
-        cv.strokeRoundRect(rx, cy - 42 + jitter, 88, 84, 10,
-          crawling ? 8 : 5,
+            * (crawling ? 14 : 8));
+        var grow = crawling ? 14 : 0;
+        cv.roundRect(rx - grow, ry + jitter - grow, rw + grow * 2,
+          rh + grow * 2, 18, '#ffffff');
+        cv.strokeRoundRect(rx - grow, ry + jitter - grow, rw + grow * 2,
+          rh + grow * 2, 18, crawling ? 14 : 7,
           crawling || (stopped && finalWin && age >= revealAt)
             ? '#ffd700' : '#111111');
-        cv.text(face, rx + 44, cy + 24 + jitter, 64,
+        cv.text(face, rx + rw / 2, ry + rh / 2 + 64 + jitter, 184,
           face === '7' ? '#c0392b' : '#112233',
           { align: 'center', font: 'num', literal: true });
       }
-      var labelY = cy + (m ? 80 : 68);
+      var labelY = py + ph - 48;
       if (inBanner) {
-        drawLabel(cv, '復活チャンス!!', 56, W / 2 + slide, labelY,
+        drawLabel(cv, '復活チャンス!!', 60, px + pw / 2, labelY,
           Math.floor(age / 140) % 2 ? '#ffee00' : '#ffffff', bandBg);
       } else if (reach) {
-        drawLabel(cv, 'リーチ!!', 52, W / 2 + slide, labelY,
+        drawLabel(cv, 'リーチ!!', 60, px + pw / 2, labelY,
           Math.floor(age / 180) % 2 ? '#ffee00' : '#ffffff', bandBg);
       } else if (age < revealAt) {
-        if (m && m.latin) {
-          cv.text(m.latin, W / 2 + slide - 8, labelY + 14, 42, '#ffee00',
-            { align: 'right', font: 'bold', literal: true });
-          drawLabel(cv, m.text, 40, W / 2 + slide + 100, labelY, '#ffee00', bg);
-        } else if (m) {
-          drawLabel(cv, m.text, 40, W / 2 + slide, labelY, '#ffee00', bg);
-        } else {
-          drawLabel(cv, inRevival ? '復活チャンス!!' : 'スロット!!',
-            40, W / 2 + slide, labelY, '#ffee00', bg);
-        }
+        drawLabel(cv, inRevival ? '復活チャンス!!' : 'スロット!!',
+          48, px + pw / 2, labelY, '#ffee00', bandBg);
       } else if (finalWin) {
         drawLabel(cv, '大当たり!! -' + logic.fmtYen(discount) + '円',
-          46, W / 2 + slide, labelY, '#ffd700', bg);
+          56, px + pw / 2, labelY, '#ffd700', bandBg);
       } else {
-        drawLabel(cv, '残念…', 40, W / 2 + slide, labelY, '#ffffff', bg);
+        drawLabel(cv, '残念…', 48, px + pw / 2, labelY, '#ffffff', bandBg);
       }
     }
 
@@ -500,7 +535,7 @@ mgu.run({
       var modeBg = dp ? hueColor(nowMs / 8, 0.5) : COL.labelBlue;
       cv.roundRect(48, 44, 190, 56, 6, modeBg);
       if (dp) cv.strokeRoundRect(48, 44, 190, 56, 6, 3, '#ffee00');
-      if (city === 'tokyo') drawLabel(cv, '賃走', 34, 143, 72, COL.white, modeBg);
+      if (city === 'tokyo') drawLabel(cv, logic.modeLampLabel(city, dp), 34, 143, 72, COL.white, modeBg);
       else cv.text(modeText, 143, 84, 32, COL.white,
         { align: 'center', font: 'bold', literal: true });
 
@@ -715,7 +750,7 @@ mgu.run({
       }
 
       /* cut-in / slot band: a slanted band across the whole face */
-      if (dp && cutin) drawBand(cv, nowMs);
+      if (dp && cutin) drawBand(cv, nowMs, view);
 
       /* settlement result, held until vacant is pressed */
       if (view.mode === 'shiharai' && view.result) {

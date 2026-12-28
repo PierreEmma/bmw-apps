@@ -67,6 +67,12 @@ during CarPlay). The setting can also force CarPlay mix, Overlay,
 or Interrupt (the announcement path, which may duck navigation
 prompts). Siri, calls and navigation prompts are untouched by the
 mix. Yazaki style is silent.
+Since 0.4.1 the slot machine takes over most of the meter face
+while it spins - three big white reels (7 in red, the reach reel
+in a gold frame), the live fare, distance and speed kept small at
+the top, the right-hand buttons left visible - and the top-left
+lamp reads 珍走 instead of 賃走 in dopamine mode (Yazaki keeps
+賃走).
 Since 0.3.0 a three-reel slot machine spins in the band (setting
 **Slot machine every 500 yen (dopamine mode)**, default on; since
 0.3.1 the reels stop at 1.2 / 2.0 / 3.0 s and the band stays up

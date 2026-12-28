@@ -331,4 +331,11 @@ assert.strictEqual(gv.timeAccumulating, true);
 gt.press('kousoku', gtEnd);
 assert.strictEqual(gt.view(gtEnd).highway, true);
 
+/* Lamp label: 珍走 only in dopamine mode, 賃走 on the Yazaki face,
+ * nothing for Paris/NYC (they show tarif/rate text). */
+assert.strictEqual(logic.modeLampLabel('tokyo', true), '珍走');
+assert.strictEqual(logic.modeLampLabel('tokyo', false), '賃走');
+assert.strictEqual(logic.modeLampLabel('paris', true), null);
+assert.strictEqual(logic.modeLampLabel('nyc', false), null);
+
 console.log('all logic tests passed');

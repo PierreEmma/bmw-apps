@@ -49,6 +49,14 @@ function demoSpeed(elapsedSeconds) {
   return 0;
 }
 
+/* The top-left lamp: 賃走 on the Yazaki face, 珍走 in dopamine
+ * mode (a pun the owner asked for). Tokyo only; other cities show
+ * their tarif/rate text instead. */
+function modeLampLabel(city, dopamine) {
+  if (city !== 'tokyo') return null;
+  return dopamine ? '珍走' : '賃走';
+}
+
 function fmtYen(n) {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
@@ -487,6 +495,7 @@ module.exports = {
   SLOT_DISCOUNT_CAP_RATE: SLOT_DISCOUNT_CAP_RATE,
   createTrip: createTrip,
   demoSpeed: demoSpeed,
+  modeLampLabel: modeLampLabel,
   fmtYen: fmtYen,
   fmtEur: fmtEur,
   fmtUsd: fmtUsd,
