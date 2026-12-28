@@ -1,287 +1,186 @@
-# bmw-apps — personal BMW iDrive 7 / 8 (MGU) apps
+# bmw-apps
 
-A personal collection of BMW iDrive 7 / 8 (MGU) apps for the
-[MGU Store](https://github.com/robertnisipeanu/mgu-store), published
-as a single repo-tree source so the car only needs this repository
-registered once. New apps and updates appear in the Store list
-automatically; there is no per-app source registration.
+BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https://github.com/robertnisipeanu/mgu-store) にこのリポジトリを1回登録するだけで、収録アプリのインストールと更新ができます。
 
-## Apps
+*Personal BMW iDrive 7 / 8 (MGU) apps. Register this repository once in the MGU Store to install and update every app in it. English summary at the bottom.*
 
-### Taxi Meter (`taxi_meter`)
+![ドパガキモード](preview/taxi-dopa.png)
 
-A Japanese taxi meter on the iDrive screen, modelled on the Yazaki
-TD II-66: black body, 賃走 lamp with a next-step bar, big fare in a
-blue window, 空車 / 実車 / 支払 / 高速 buttons on the right,
-早朝 / 高割 / 障割 / 予約 / 経由地 / 迎車 along the bottom.
+## 収録アプリ / Apps
 
-Distance is integrated from the vehicle speed signal
-(`Vehicle2.statusCarSpeed2`, read-only). Three city meters run on the
-same drive at once; switch the display between them:
+| アプリ | 説明 | バージョン |
+|---|---|---|
+| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・NYCの3都市運賃、矢崎風／ドパガキの2画面 | 0.4.1 |
+| **CarTV 日本語版**（`av_cartv`） | CarTVに日本語字形を追加し、Jellyfin等の日本語タイトルを表示 | 0.3.5 |
+| **RideTube 日本語版**（`jap_ridetube`） | RideTubeに日本語字形を追加し、日本語の動画タイトルを表示 | 0.7.5 |
 
-- **Tokyo** (23 wards, 2026-04-20 fares): ¥500 for the first 1.0 km,
-  +¥100 per 232 m, +¥100 per 85 s at ≤10 km/h, ×1.2 from 22:00–05:00.
-  €/$ conversion sub-display. 迎車/予約 add the pickup fee (setting,
-  default ¥500), 障割 takes 10% off, 高速 suspends the low-speed
-  time charge.
-- **Paris** (2026 tarifs): 3,00 € pickup, 8,00 € minimum,
-  Tarif A/B/C by Paris local time and weekday, horokilometric
-  distance/time switching. Réservation +4,00 €, supplément +5,50 €.
-- **NYC** yellow cab: $3.00 initial, $0.70 per 1/5 mile or per 60 s
-  slow, MTA + improvement surcharges, overnight/rush by NYC local time.
+## インストール / Installing
 
-Time-of-day rules use each city's actual local time (EU/US DST rules
-computed from UTC), so driving in Tokyo at night shows the Paris
-afternoon tarif and the NYC morning state.
+登録は1回だけです。新しいアプリや更新は、Storeの一覧に自動で出てきます。
 
-Two meter styles (setting **Meter style**): the Yazaki face above,
-and **Dopamine** (default since 0.2.0) - flowing rainbow bands,
-striped gauges, combo/level counter, amount remaining to the
-next slot spin, and a slanted cut-in band when the Tokyo fare crosses
-1,000 / 2,500 / 5,000 / 7,500 / 10,000 yen (once per trip; fees and
-the disability discount count, as they move the displayed fare).
-Since 0.2.1 the whole face also flashes (setting **Screen flash
-(dopamine mode)**: Off / On / Strong, default On): a ~300 ms
-white/yellow pulse at every fare step, a double gold pulse every
-fifth combo step, and four pulses in the milestone colour across
-each cut-in. Yazaki style never flashes.
-Since 0.2.2 there are sound effects too (setting **Sound
-(dopamine mode)**: Off / Soft / On, default On): a short coin ping
-at every fare step, a rising arpeggio every fifth combo step, and
-a fanfare at each cut-in, transposed up per milestone. The clips
-are synthesized (`tools/make_sounds.py`, no samples) and played
-through BMW's own app audio channel (`OapGenericOverlay` player +
-GENIVI AudioManager routing to the front speakers, the sequence
-Active Sound verified in a G21). While CarPlay sends audio the car
-mutes both that channel and the announcement (interrupt) channel,
-so since 0.2.3 the default **Sound channel** is Auto: while
-CarPlay music plays, clips are mixed into the music itself through
-the Equalizer DSP service's CarPlay filter (`mix.js`, PCM over
-`/run/mgu-equalizer-dsp/mix.sock`, the path Active Sound uses for
-its engine sound); otherwise the overlay channel plays them. The
-mix needs **Equalizer DSP 0.4.0+** installed from the
-`namelsmissing/mgu-apps` source, the CarPlay switch on in the
-Equalizer app (EQ may stay flat), and one MGU restart so CarPlay
-loads the filter. Without it Auto falls back to overlay (silent
-during CarPlay). The setting can also force CarPlay mix, Overlay,
-or Interrupt (the announcement path, which may duck navigation
-prompts). Siri, calls and navigation prompts are untouched by the
-mix. Yazaki style is silent.
-Since 0.4.1 the slot machine takes over most of the meter face
-while it spins - three big white reels (7 in red, the reach reel
-in a gold frame), the live fare, distance and speed kept small at
-the top, the right-hand buttons left visible - and the top-left
-lamp reads 珍走 instead of 賃走 in dopamine mode (Yazaki keeps
-賃走).
-Since 0.3.0 a three-reel slot machine spins in the band (setting
-**Slot machine every 500 yen (dopamine mode)**, default on; since
-0.3.1 the reels stop at 1.2 / 2.0 / 3.0 s and the band stays up
-~3.8 s, with a reachshow - two 7s hold the last reel back to
-3.4 s while it crawls, the band strobes red/gold and shows
-リーチ!!, win or lose). Since 0.4.0 it spins at every 500 yen
-mark the fare crosses (a smaller band off cut-ins; digit faces
-only), and a losing spin at a 2,500 yen mark earns one revival
-spin behind a 復活チャンス!! banner. One spin in three lands
-777 and wins 10% of the displayed Tokyo fare at that moment
-(rounded to 10 yen) off the fare; wins accumulate, apply after
-fees and the disability discount, reset on vacant, and the
-banked total is capped at 30% of the fare before slot discounts. The banked amount shows in the fare
-window as a slot-discount label (yen, whatever city is displayed;
-the euro/dollar conversions of the Tokyo fare already reflect it,
-while the Paris/NYC meters themselves are unchanged). A win that
-pulls the fare back under its milestone does not re-fire that
-cut-in. Since 0.3.1 the spin has its own sound: a tick loop with
-reel-stop thuds baked into one clip per outcome (a reach adds a
-riser over a tightening drumroll), a fanfare with a coin shower
-on a win, a short descending line on a loss - all through the
-same channels and Sound setting as the coin sounds, and fare-up
-coins during the spin are dropped rather than stacked. A win
-also flashes gold and flashes the cabin LED at the reveal.
-Yazaki style never spins.
-Since 0.4.0 the top of the face carries two separate gauges -
-distance to the next 232 m step and low-speed time to the next
-85 s step, each with its remaining metres/seconds; the time
-gauge greys out (高速中 / OFF) while the highway switch stops it
-charging. Pressing pay plays a settlement fanfare (dopamine
-mode) and holds a result panel - distance, ride time, fare,
-pickup/reservation/disability toggles, slot wins and discount,
-final amount with euro/dollar conversion - until vacant.
-With **Cabin LED follows dopamine mode** on, the cabin ambient light
-cycles its colour slots while dopamine mode is on and flashes at
-each cut-in, through the same SOME/IP fields the car's own menu
-uses (`AmbientLight.currentInteriorLightProfile`, or the
-`ComfortFunctionIuK` colour slots on cars that report those) - no
-diagnostic writes. The driver's own colour is put back when the
-mode or the LED setting is switched off. Which colour a slot number
-is depends on the car.
+1. 前提として、`cauliflowermossgrape/idrive7-apps` のsourceが登録済みで、`idrive7-renderd` と `mgu-inputgate` がインストール済みであること（Taxi Meterの前提）。CarTV／RideTubeはStore標準sourceの `mgu-render` も使います。
+2. MGU Store → Sources → Add source で `PierreEmma/bmw-apps` を入力し、**main** ブランチを選びます。
+3. 一覧から入れたいアプリ（例: **Taxi Meter**）をインストールします。
 
-Status: installed and run on a real car (BMW F44, iDrive 7) on
-2026-12-28. The first build's Japanese labels were blank there:
-they were pixel-image sprites, and the Store renderer's native
-dialect refuses pixel-image uploads (op 18 is upstream only).
-0.1.1 draws them as glyph-atlas text from a small Japanese atlas
-(`kit/runtime/fonts/japanese.json`, baked by
-`tools/make_japanese_atlas.py`), confirmed on the car the same day.
-0.2.0 adds the dopamine style and fixes the next-step bar, which
-could stay pinned near full: it now measures from the last
-increment to the next threshold and returns to 0 at every
-increment. Dopamine style and LED cycling await in-car check.
-Verified 2026-12-27:
-`python3 kit/tools/build.py taxi_meter --preview-only` stages
-the full package (app code, kit runtime, manifest with the
-`Vehicle2.statusCarSpeed2` proxy, licence); without `--preview-only`
-it stops at the expected point, the missing BMW `oap-sdk`, which the
-Store supplies on the car.
+> ⚠️ **公式sourceは完全に削除してください。**
+> 公式の `adivro-hub/cartv` / `JustAnotherPU/ridetube` がSources一覧に残っていると（無効化だけでも）、インストール済み部品の由来が公式側に固定され、このリポジトリの版がインストール・更新できなくなります。一覧から削除してください。
+> 旧い `PierreEmma/cartv-ja` / `PierreEmma/ridetube-ja` も、このリポジトリを登録したら不要です（リポジトリ自体は予備として残してあります）。
 
-### CarTV — Japanese titles (`av_cartv` 0.3.5 + `av-cartv-d` 0.3.3)
+実行時にインターネットは不要です。BMWの `oap-sdk` はStoreが車側から供給するので、このリポジトリには含まれていません。
 
-CarTV (adivro-hub/cartv 0.3.2, GPL-3.0-or-later) with a Japanese
-glyph atlas (kana + JIS level-1 kanji, Noto Sans CJK JP, OFL-1.1) so
-Japanese Jellyfin titles draw whole, a **Video quality** setting you
-can set before playback (360p = 450 kbps for Jellyfin over a tunnel),
-and `av-cartv-d` 0.3.3, which trims the Jellyfin sound's head by the
-segment-0 video/audio PTS offset so TS recordings (whose audio stream
-starts before the video) play in sync; MP4s are unchanged. Live TV
-from your own M3U/HLS sources, Xtream Codes and Jellyfin, as upstream.
-Source in `apps/av_cartv/src/` (its own kit copy, because the Japanese
-atlas and the title-font bundling live in that kit's `fonts.js` /
-`build.py`); the service is prebuilt in `native/av-cartv-d/`
-(byte-identical to the verified `av-cartv-d@0.3.3.tgz`).
+---
 
-**Verified on a real car (BMW F44, iDrive 7) on 2026-12-27:**
-Japanese titles display and playback works.
+## Taxi Meter
 
-### RideTube — Japanese titles (`jap_ridetube` 0.7.5 + `jap-ridetube-d` 0.5.15)
+車速信号（`Vehicle2.statusCarSpeed2`、読み取り専用）を積分して走行距離を出し、タクシー運賃を表示するアプリです。実物の矢崎TD II-66系メーターを模した画面と、派手な「ドパガキモード」の2画面を設定で切り替えられます。
 
-RideTube (JustAnotherPU/ridetube 0.7.4, GPL-3.0-or-later), an
-unofficial YouTube client, with the same Japanese glyph atlas so
-Japanese video titles draw whole. Upstream publishes RideTube as a
-built package rather than kit source, so `apps/jap_ridetube/` carries
-the exact verified package (`package/jap_ridetube@0.7.5.tgz`) and its
-build script simply emits it; the service is upstream
-`jap-ridetube-d` 0.5.15 prebuilt in `native/jap-ridetube-d/`
-(sha256-verified against the upstream catalog).
+### 画面 / Screens
 
-**Verified on a real car (BMW F44, iDrive 7) on 2026-12-27:**
-Japanese titles display and playback works.
+| 矢崎モード | ドパガキモード |
+|---|---|
+| ![矢崎モード](preview/taxi-tokyo.png) | ![ドパガキモード](preview/taxi-dopa.png) |
+| 実物合わせ。左上は「賃走」 | 虹色背景・コンボ表示。左上は「珍走」 |
 
-Both services need `jap-node22` 22.23.4, included here in
-`native/jap-node22/` (Node.js, MIT; the xz-packed program and its
-unpack/check scripts are pinguinooo's, from pinguinooo/idrive7-apps,
-and install byte-identically to upstream RideTube's jap-node22).
-`mgu-render`, `mgu-inputgate`, `mgu-deploy` and `mgu-python` come
-from the MGU Store's own source, as before.
+| スロット（リーチ） | 精算リザルト |
+|---|---|
+| ![スロット](preview/taxi-slot-reach.png) | ![精算リザルト](preview/taxi-result.png) |
 
-> **Important — official sources must stay deleted.** If the official
-> `adivro-hub/cartv` or `JustAnotherPU/ridetube` source is present in
-> the Store's Sources list (even disabled), the installed components'
-> origin stays fixed to the official source and this repository's
-> versions are blocked from installing/updating ("no source has").
-> Delete the official sources from the list entirely. The older
-> `PierreEmma/cartv-ja` and `PierreEmma/ridetube-ja` sources are no
-> longer needed once this repository is registered — remove them too
-> (the repositories themselves stay as a fallback). Installed
-> components keep their settings; their origin simply moves to this
-> source on the next install/update from it.
+Paris / NYC表示:
 
-## Installing (register once)
+| Paris | NYC |
+|---|---|
+| ![Paris](preview/taxi-paris.png) | ![NYC](preview/taxi-nyc.png) |
 
-This is an MGU Store repo-tree source. The Store builds each app on
-the head unit and supplies BMW's `oap-sdk` from the car itself; the
-SDK is never committed (`.gitignore`).
+### 運賃計算 / Fares
 
-1. In the car, make sure the `cauliflowermossgrape/idrive7-apps`
-   source is registered and `idrive7-renderd` + `mgu-inputgate` are
-   installed (Taxi Meter's `requires`); CarTV/RideTube additionally
-   use `mgu-render` from the Store's own source. Delete the official
-   `adivro-hub/cartv` / `JustAnotherPU/ridetube` sources from the
-   Sources list entirely (see the warning above), and remove the old
-   `PierreEmma/cartv-ja` / `PierreEmma/ridetube-ja` sources once
-   this one is registered.
-2. In MGU Store > Sources > Add source, enter `PierreEmma/bmw-apps`
-   and choose the **main** branch. This is the only registration
-   needed — every current and future app in this repository shows up
-   in the Store list from then on.
-3. Install the app you want (e.g. **Taxi Meter**). No internet is
-   needed at runtime; nothing is written to the car.
+3都市のメーターが同じ走行で同時に回り、タブで表示を切り替えます。時間帯の判定は各都市の現地時刻（夏時間込み）で行います。
 
-First drive with Taxi Meter: compare the integrated distance against
-the trip meter, and check touch/controller focus and the Japanese
-labels.
+| 都市 | 運賃の要点 |
+|---|---|
+| **東京**（23区、2026-04-20改定） | 初乗り1.0km 500円、232mごとに100円、時速10km以下は85秒ごとに100円、22:00–05:00は2割増。€/$換算も表示 |
+| **Paris**（2026年料金） | 乗車3,00€、最低8,00€、Tarif A/B/Cを現地の曜日・時刻で自動選択。距離と時間のうち高い方で課金 |
+| **NYC**（イエローキャブ） | 初乗り$3.00、1/5マイルまたは低速60秒ごとに$0.70、各種割増込み |
 
-Local build for checking: `python3 kit/tools/build.py <app_id>`
-(needs `oap-sdk/` extracted from your own head unit with
-`kit/tools/extract_sdk.js`, or `--preview-only` for an offline
-preview).
+ボタンの働き:
 
-## Adding an app
+- **空車 / 実車 / 支払** — 乗車開始と精算。支払で精算リザルトを表示し、空車を押すまで保持します
+- **高速** — ONの間は低速時の時間加算を止め、距離のみで計算します
+- **迎車 / 予約** — 迎車料金（設定可、既定500円）を加算
+- **障割** — 運賃を1割引
+- **早朝 / 高割 / 経由地** — 表示のみ（深夜割増は時刻で自動判定）
 
-`mgu-repo.json` lists every component explicitly (`components`:
-apps with their build, tools by folder), because the apps here build
-differently — Taxi Meter on the shared `kit/`, CarTV on its own kit
-copy under `apps/av_cartv/src/`, RideTube from its verified prebuilt
-package, and the services as prebuilt tools in `native/`.
+画面上部にはゲージが2本あります。上段「距離」は次の232m加算まで、下段「時間」は次の85秒加算までで、残りm／秒も表示します。高速ON時は時間側が止まります。
 
-1. Create `apps/<app_id>/` with `app.json` (unique id and loggingId,
-   signal declarations, `requires`), `main.js`, and `icon.png`
-   (140×140). Copy an existing app as the starting point.
-2. Add a `components` entry for it in `mgu-repo.json` (and a `tool`
-   entry for any service in `native/<id>/`).
-3. Add a section for it under **Apps** above.
-4. Push to `main`. The Store picks it up on its next refresh; the
-   car needs no new source registration.
+### ドパガキモード / Dopamine mode
 
-The `kit/` tree from cauliflowermossgrape/idrive7-apps (MIT) is
-vendored for Taxi Meter — see `kit/VENDORED.md` for the upstream
-commit and scope, `LICENSE.MIT` for the licence (also shipped inside
-each app package). CarTV carries its own kit copy (GPL-3.0-or-later,
-`apps/av_cartv/src/kit/LICENSE`) because its Japanese atlas lives
-there.
+設定 **Meter style** で切り替えます（既定はドパガキ）。矢崎モードでは以下の演出は一切出ません。
 
-## Development (Taxi Meter)
+- **珍走ランプ** — 左上の表示が「賃走」から「珍走」になります
+- **カットイン** — 運賃が1,000 / 2,500 / 5,000 / 7,500 / 10,000円を跨ぐと帯が横切ります（初乗り突破!! / FEVER突入!! / 大台突破!! / 限界突破!! / 万超え LEGEND!!）
+- **スロット** — 500円ごとに3リールが回ります（画面の約7割を占める大きさ）。当選確率1/3で777が揃うと、その時点の運賃10%引きが積み上がります（累積上限は運賃の30%、空車でリセット）。77が揃うとリーチ演出で3リール目を引っ張ります
+- **復活チャンス** — 2,500円ごとのスロットで外れると、もう1回だけ再抽選できます
+- **画面フラッシュ** — 運賃が上がるたびに画面が光り、カットインでは節目の色で点滅します
+- **車内LED連動** — アンビエントライトの色が周期的に変わり、カットインでフラッシュします。車両メニューと同じ経路で色を変えるので診断書き込みはしません。モードを切ると元の色に戻ります
+- **音** — 運賃加算でコイン音、カットインでファンファーレ、スロット回転音・リーチ煽り音・当選音、精算ファンファーレ。音は自前合成です
 
-- `apps/taxi_meter/main.js` — screen drawing and input (kit APIs)
-- `apps/taxi_meter/logic.js` — trip state, toggles, formatting
-- `apps/taxi_meter/fare.js` — the three fare engines (pure)
-- Japanese labels — glyph-atlas text. The kit's CJK glyph atlas
-  lacks most kanji a Japanese meter needs （賃・運・車・実・払・
-  割・予・約・経・円…), and pixel-image sprites never reach the
-  Store renderer, so `tools/make_japanese_atlas.py` bakes just the
-  label characters from Noto Sans CJK JP Bold (OFL-1.1) into
-  `kit/runtime/fonts/japanese.json`.
-- `tools/make_icon.py` — regenerates the Taxi Meter `icon.png`
-- Tests: `node test/logic.test.js`
-- Preview: `node tools/preview.js`
-  (runs the real `main.js` against stub mgu/car modules but the real
-  kit Recorder, drives the demo profile for 19.5 minutes, rasterises
-  one frame per city through the kit's software playback)
+#### CarPlay音楽中でも音を出すには
 
-Demo mode: with the kit's demo data on (setting `demo`), Taxi Meter
-can drive its own stop-and-crawl speed profile (setting
-`demoProfile`, default on) instead of the kit simulator, so the
-meter can be checked parked. On the car with live data it uses the
-real speed signal.
+CarPlayが音を送っている間、車はアプリ用音声チャンネルをミュートします。そのため既定の **Sound channel: Auto** では、CarPlay音楽中は音楽そのものに効果音を混ぜ込む経路に切り替わります。これには車側で一度だけ準備が必要です。
+
+1. Storeに `namelsmissing/mgu-apps` sourceを追加し、**Equalizer DSP**（0.4.0以降）をインストール
+2. EqualizerアプリのCarPlayタブでスイッチをON（EQはフラットのままで可）
+3. MGUを一度再起動
+
+準備が無い間は従来経路で鳴り、CarPlay音楽中だけ無音になります。Siri・通話・ナビ案内には影響しません。
+
+### 設定 / Settings
+
+アプリ設定画面の項目です（設定名は英語表示）。
+
+| 設定名 | 説明 | 既定 |
+|---|---|---|
+| City | 表示する都市（Tokyo / Paris / New York） | Tokyo |
+| Meter style | 矢崎モード／ドパガキモード | Dopamine |
+| Cabin LED follows dopamine mode | 車内LED連動のON/OFF | ON |
+| Screen flash (dopamine mode) | 画面フラッシュ（Off / On / Strong） | On |
+| Sound (dopamine mode) | 効果音（Off / Soft / On） | On |
+| Sound channel (dopamine mode) | 音の経路（Auto / CarPlay mix / Overlay / Interrupt） | Auto |
+| Slot machine every 500 yen (dopamine mode) | スロットのON/OFF | ON |
+| Yen per euro / Yen per dollar | €/$換算レート | 173.7 / 161.9 |
+| Pickup fee (Tokyo) | 迎車・予約料金 | 500円 |
+| Colour theme / Screen layout / Renderer | 配色・レイアウト・描画方式 | — |
+| Demo data / Demo drive profile | 停車中にデモ走行で確認する用 | Auto / ON |
+
+---
+
+## CarTV 日本語版 / CarTV with Japanese titles
+
+[CarTV](https://github.com/adivro-hub/cartv)（0.3.2ベース、GPL-3.0-or-later）に日本語字形（かな＋JIS第1水準漢字、Noto Sans CJK JP）を追加し、Jellyfin等の日本語タイトルが欠けずに表示される版です。
+
+- 再生前に選べる **Video quality** 設定（360p = 450kbps等、トンネル経由のJellyfin向け）
+- TS録画の音ずれ補正（音声先頭の切り捨てで映像と同期、録画ファイル自体は変更しません）
+- 自分のM3U/HLS、Xtream Codes、Jellyfinの再生は本家どおり
+
+2026-12-27に実車（BMW F44、iDrive 7）で日本語表示と再生を確認済みです。
+
+## RideTube 日本語版 / RideTube with Japanese titles
+
+[RideTube](https://github.com/JustAnotherPU/ridetube)（0.7.4ベース、GPL-3.0-or-later、非公式YouTubeクライアント）に同じ日本語字形を追加し、日本語の動画タイトルが表示される版です。
+
+2026-12-27に実車（BMW F44、iDrive 7）で日本語表示と再生を確認済みです。
+
+両アプリのサービス部品と `jap-node22`（Node.js実行環境）もこのリポジトリに含まれています。
+
+---
+
+## 注意事項 / Notes
+
+- 実車確認はBMW F44（iDrive 7）で行っています。iDrive 8での見え方は未確認です。
+- Taxi Meterの距離は車速の積分なので、トリップメーターと多少の誤差が出ます。
+- 高速代（ETC料金）の自動取得は未対応です。純正のETC利用履歴表示があるため、車両信号から実額を取れるか今後検討します。
+- 運賃は遊び用です。正式なタクシーメーターではありません。BMW AGおよび矢崎とは無関係です。
+
+## 開発者向け / Development
+
+- `apps/taxi_meter/` — Taxi Meter本体（`main.js` 描画、`logic.js` 状態管理、`fare.js` 運賃計算）
+- `kit/` — 上流 [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps)（MIT）のkitを同梱。出典と範囲は `kit/VENDORED.md`
+- 日本語ラベルは字形アトラス方式です。kit標準の漢字が不足し、ピクセル画像はStoreレンダラーで描画されないため、必要な文字だけを `tools/make_japanese_atlas.py` で焼いて同梱しています
+- テスト: `node test/logic.test.js` ほか `test/` 配下。プレビュー生成: `node tools/preview.js`
+- ローカルビルド確認: `python3 kit/tools/build.py taxi_meter --preview-only`
+- アプリ追加は `apps/<app_id>/` を作り、`mgu-repo.json` の `components` に登録して `main` へpushするだけです。車側の再登録は不要です
 
 ## Contributors
 
-- **PierreEmma** — repository owner; direction, requirements, and
-  in-car testing.
-- **Muse (Meta's personal AI agent)** — designed and
-  implemented Taxi Meter (fare engines for Tokyo / Paris / NYC,
-  Yazaki-style screen, tests, and packaging) under PierreEmma's
-  direction; also the Japanese glyph atlas, CarTV quality preset and
-  TS audio-sync trim, and this consolidation.
-- **adivro-hub** — CarTV and `av-cartv-d` (GPL-3.0-or-later), the
-  base of the Japanese-titles CarTV here.
-- **JustAnotherPU** — RideTube and `jap-ridetube-d`
-  (GPL-3.0-or-later), the base of the Japanese-titles RideTube here.
-- **pinguinooo** — the `jap-node22` repo-tree packaging
-  (`native/jap-node22/`), from pinguinooo/idrive7-apps.
+- **PierreEmma** — repository owner; direction, requirements, and in-car testing.
+- **Muse (Meta's personal AI agent)** — designed and implemented Taxi Meter (fare engines for Tokyo / Paris / NYC, Yazaki-style screen, tests, and packaging) under PierreEmma's direction; also the Japanese glyph atlas, CarTV quality preset and TS audio-sync trim, and this consolidation.
+- **adivro-hub** — CarTV and `av-cartv-d` (GPL-3.0-or-later), the base of the Japanese-titles CarTV here.
+- **JustAnotherPU** — RideTube and `jap-ridetube-d` (GPL-3.0-or-later), the base of the Japanese-titles RideTube here.
+- **pinguinooo** — the `jap-node22` repo-tree packaging (`native/jap-node22/`), from pinguinooo/idrive7-apps.
 - **cauliflowermossgrape** — the app kit (MIT) Taxi Meter builds on.
 - **robertnisipeanu** — the MGU Store itself.
 
-Commits made together with Muse carry the trailer
-`Co-authored-by: Muse <noreply@meta.com>`.
+Commits made together with Muse carry the trailer `Co-authored-by: Muse <noreply@meta.com>`.
 
-Not affiliated with BMW AG or Yazaki. Fares are for fun; this is not
-a certified taximeter.
+## ライセンス / License
+
+Taxi Meterと同梱kitはMIT（`LICENSE.MIT`）。CarTV／RideTubeは各本家のGPL-3.0-or-laterに従います。日本語字形はNoto Sans CJK JP（OFL-1.1）由来です。
+
+---
+
+## English summary
+
+A personal collection of BMW iDrive 7 / 8 (MGU) apps for the [MGU Store](https://github.com/robertnisipeanu/mgu-store), published as a single repo-tree source: register `PierreEmma/bmw-apps` (branch **main**) once, and every app and update appears in the Store list automatically.
+
+| App | What it is | Version |
+|---|---|---|
+| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / NYC fare engines and two faces: a Yazaki TD II-66 replica and a rainbow "dopamine" mode | 0.4.1 |
+| **CarTV — Japanese titles** (`av_cartv`) | CarTV with a Japanese glyph atlas so Japanese Jellyfin titles draw whole | 0.3.5 |
+| **RideTube — Japanese titles** (`jap_ridetube`) | RideTube with the same atlas for Japanese video titles | 0.7.5 |
+
+**Taxi Meter** integrates distance from the vehicle speed signal (read-only) and runs three city meters on the same drive: Tokyo (¥500 first km, +¥100 per 232 m, low-speed time charge, night surcharge, €/$ conversion), Paris (2026 tarifs A/B/C by Paris local time, horokilometric), and NYC yellow cab ($3.00 initial, $0.70 units, surcharges by NYC local time). Separate distance and low-speed-time gauges show progress to the next fare step. Pressing pay holds a settlement result panel until vacant.
+
+The dopamine face (default) adds cut-in bands at fare milestones, a three-reel slot machine every 500 yen (777 wins 10% off, capped at 30%, with a revival spin at 2,500-yen marks), screen flashes, synthesized coin/fanfare sounds, and cabin ambient-light cycling through the car's own menu fields. During CarPlay audio the car mutes app audio channels, so sounds are mixed into the CarPlay music itself via the Equalizer DSP service when it is installed. The top-left lamp reads 珍走 instead of 賃走 in this mode.
+
+**Installing:** make sure the `cauliflowermossgrape/idrive7-apps` source is registered with `idrive7-renderd` + `mgu-inputgate` installed, delete the official `adivro-hub/cartv` / `JustAnotherPU/ridetube` sources from the Sources list entirely (leaving them, even disabled, pins component origin and blocks these versions), then add `PierreEmma/bmw-apps` on branch **main** and install. No internet is needed at runtime; BMW's `oap-sdk` is supplied by the Store on the car and is never committed.
+
+Verified on a real car (BMW F44, iDrive 7): CarTV/RideTube Japanese titles and playback (2026-12-27), Taxi Meter running with Japanese labels and fare counting (2026-12-28). Fares are for fun; this is not a certified taximeter. Not affiliated with BMW AG or Yazaki.
