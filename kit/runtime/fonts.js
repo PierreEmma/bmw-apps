@@ -28,7 +28,10 @@ function family(name) {
 function get(name, size, text) {
     // Shared supplemental atlases avoid duplicating glyphs in every numeric size.
     if (text && /[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7ff]/.test(text)) name = 'korean';
-    else if (text && /[\u3000-\u9fff\uff00-\uffef]/.test(text)) name = 'cjk';
+    // Local change (bmw-apps): an explicit 'japanese' request stays on
+    // the Japanese label atlas (fonts/japanese.json) instead of being
+    // redirected to the Chinese 'cjk' atlas, which lacks the kanji.
+    else if (name !== 'japanese' && text && /[\u3000-\u9fff\uff00-\uffef]/.test(text)) name = 'cjk';
     else if (text && /[\u0400-\u04ff]/.test(text)) name = 'cyrillic';
     const fam = family(name) || family('label');
     if (!fam) return null;

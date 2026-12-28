@@ -8,17 +8,15 @@
  * city meters run on the same drive at once and the display switches
  * between them. Fare rules live in fare.js, trip state in logic.js.
  *
- * Japanese labels are baked sprites (labels.js): the kit's CJK glyph
- * atlas does not carry the kanji a Japanese meter needs.
+ * Japanese labels are glyph-atlas text from the small Japanese atlas
+ * in kit/fonts/japanese.json (tools/make_japanese_atlas.py): the
+ * kit's CJK atlas does not carry the kanji a Japanese meter needs,
+ * and pixel-image sprites do not reach the Store renderer (its
+ * native dialect refuses image uploads; see that tool's header).
  */
-var zlib = require('zlib');
 var mgu = require('./kit/mgu');
 var Car = require('./kit/car');
 var logic = require('./logic');
-var LABELS = require('./labels');
-
-var setImage = null;
-try { setImage = require('./kit/record').setImage; } catch (e) { /* software canvas only */ }
 
 var W = 1600, H = 520;
 
@@ -31,52 +29,16 @@ var COL = {
   ink: '#112233', white: '#ffffff', dim: '#9fb6cc', gold: '#ffd76a'
 };
 
-function hexRgb(hex) {
-  return [
-    parseInt(hex.slice(1, 3), 16),
-    parseInt(hex.slice(3, 5), 16),
-    parseInt(hex.slice(5, 7), 16)
-  ];
-}
 
-/* ---- Japanese label sprites ---- */
-var spriteCache = {};
-var nextImageId = 7100;
-function sprite(text, size, fg, bg) {
-  var key = text + '@' + size + '|' + fg + '|' + bg;
-  if (spriteCache[key]) return spriteCache[key];
-  var spec = LABELS[text + '@' + size];
-  if (!spec) return null;
-  var alpha = zlib.inflateSync(Buffer.from(spec.a, 'base64'));
-  var f = hexRgb(fg), b = hexRgb(bg);
-  var data = new Uint8Array(spec.w * spec.h * 4);
-  for (var i = 0; i < spec.w * spec.h; i++) {
-    var a = alpha[i] / 255;
-    data[i * 4] = Math.round(f[0] * a + b[0] * (1 - a));
-    data[i * 4 + 1] = Math.round(f[1] * a + b[1] * (1 - a));
-    data[i * 4 + 2] = Math.round(f[2] * a + b[2] * (1 - a));
-    data[i * 4 + 3] = 255;
-  }
-  var s = { w: spec.w, h: spec.h, data: data, id: nextImageId++ };
-  if (setImage) {
-    try { setImage(s.id, s.w, s.h, data); } catch (e) { s.id = 0; }
-  } else {
-    s.id = 0;
-  }
-  spriteCache[key] = s;
-  return s;
-}
-/* Draw a Japanese label centred at (cx, cy) over a solid background. */
+/* ---- Japanese labels ----
+ * Glyph-atlas text (kit/fonts/japanese.json). cv.text takes a
+ * baseline; a kanji em box sits 0.875em above it and 0.125em below,
+ * so the baseline for a label centred at cy is cy + 0.375 * size.
+ * The bg argument is kept at call sites for readability; glyph text
+ * blends over whatever is already drawn. */
 function drawLabel(cv, text, size, cx, cy, fg, bg) {
-  var s = sprite(text, size, fg, bg);
-  if (!s) return;
-  var x = Math.round(cx - s.w / 2), y = Math.round(cy - s.h / 2);
-  if (s.id && cv.image) cv.image(s.id, x, y, s.w, s.h);
-  else if (cv.drawImage) cv.drawImage(s.data, s.w, s.h, x, y, s.w, s.h);
-}
-function labelWidth(text, size) {
-  var spec = LABELS[text + '@' + size];
-  return spec ? spec.w : 0;
+  cv.text(text, cx, cy + size * 0.375, size, fg,
+    { align: 'center', font: 'japanese', literal: true });
 }
 
 mgu.run({
@@ -220,8 +182,7 @@ mgu.run({
       cityTabs(cv, view);
 
       /* fare window */
-      /* Solid fill (not a gradient) so the Japanese label sprites,
-       * composited over this exact colour, blend in seamlessly. */
+      /* Solid fill, like the real meter's fare window. */
       cv.card(48, 164, 1084, 176, 8, [[0, '#123863'], [1, '#123863']]);
       target(cv, 48, 164, 1084, 176, function () { cycle(1); }, 'fare-city');
       var fareText = '0', unitJp = null, unitLatin = '';
@@ -284,14 +245,14 @@ mgu.run({
           { latin: 'Tarif B', lit: view.parisTarif === 'B' },
           { latin: 'Tarif C', lit: view.parisTarif === 'C' },
           { latin: 'Min. 8 €', lit: view.parisMinimum },
-          { latin: 'Réserv.', lit: view.toggles.parisResa },
+          { latin: 'Reserv.', lit: view.toggles.parisResa },
           { latin: 'Suppl.', lit: view.toggles.parisSupp }
         ];
       } else {
         bottoms = [
           { latin: 'Initial $3', lit: false },
-          { latin: 'Unit 70¢', lit: false },
-          { latin: 'MTA 50¢', lit: false },
+          { latin: 'Unit 70c', lit: false },
+          { latin: 'MTA 50c', lit: false },
           { latin: 'Improv. $1', lit: false },
           { latin: 'Night +$1', lit: view.nycOvernight },
           { latin: 'Rush +$2.50', lit: view.nycRush }

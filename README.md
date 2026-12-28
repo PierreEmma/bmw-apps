@@ -34,8 +34,14 @@ Time-of-day rules use each city's actual local time (EU/US DST rules
 computed from UTC), so driving in Tokyo at night shows the Paris
 afternoon tarif and the NYC morning state.
 
-Status: app code complete and unit-tested offline; **not yet run on
-a car**. Verified 2026-12-27:
+Status: installed and run on a real car (BMW F44, iDrive 7) on
+2026-12-28. The first build's Japanese labels were blank there:
+they were pixel-image sprites, and the Store renderer's native
+dialect refuses pixel-image uploads (op 18 is upstream only).
+0.1.1 draws them as glyph-atlas text from a small Japanese atlas
+(`kit/runtime/fonts/japanese.json`, baked by
+`tools/make_japanese_atlas.py`); in-car re-check pending.
+Verified 2026-12-27:
 `python3 kit/tools/build.py taxi_meter --preview-only` stages
 the full package (app code, kit runtime, manifest with the
 `Vehicle2.statusCarSpeed2` proxy, licence); without `--preview-only`
@@ -152,16 +158,18 @@ there.
 - `apps/taxi_meter/main.js` — screen drawing and input (kit APIs)
 - `apps/taxi_meter/logic.js` — trip state, toggles, formatting
 - `apps/taxi_meter/fare.js` — the three fare engines (pure)
-- `apps/taxi_meter/labels.js` — baked Japanese label sprites.
-  The kit's CJK glyph atlas lacks most kanji a Japanese meter needs
-  （賃・運・車・実・払・割・予・約・経・円…), so fixed labels are
-  alpha masks baked from Noto Sans CJK JP Bold (OFL-1.1) by
-  `tools/make_labels.py` and composited over each button's colour.
+- Japanese labels — glyph-atlas text. The kit's CJK glyph atlas
+  lacks most kanji a Japanese meter needs （賃・運・車・実・払・
+  割・予・約・経・円…), and pixel-image sprites never reach the
+  Store renderer, so `tools/make_japanese_atlas.py` bakes just the
+  label characters from Noto Sans CJK JP Bold (OFL-1.1) into
+  `kit/runtime/fonts/japanese.json`.
 - `tools/make_icon.py` — regenerates the Taxi Meter `icon.png`
 - Tests: `node test/logic.test.js`
-- Preview: `node tools/preview.js > /tmp/ops.json && python3 tools/preview.py /tmp/ops.json preview/`
-  (runs the real `main.js` against stub kit modules, drives the demo
-  profile for 19.5 minutes, rasterises one frame per city)
+- Preview: `node tools/preview.js`
+  (runs the real `main.js` against stub mgu/car modules but the real
+  kit Recorder, drives the demo profile for 19.5 minutes, rasterises
+  one frame per city through the kit's software playback)
 
 Demo mode: with the kit's demo data on (setting `demo`), Taxi Meter
 can drive its own stop-and-crawl speed profile (setting

@@ -3,7 +3,7 @@
 This `kit/` tree is vendored from
 https://github.com/cauliflowermossgrape/idrive7-apps (MIT licence;
 see `../LICENSE.MIT`, also shipped inside the app package as
-`apps/masa_taxi_meter/LICENSE`).
+`apps/taxi_meter/LICENSE`).
 
 - Upstream commit: `25e8f92c4acd6666b0fa56e7a179c1416aef732d`
   (2026-12-26, "Flex Fuel 0.16.1: …")
@@ -20,7 +20,18 @@ see `../LICENSE.MIT`, also shipped inside the app package as
   app's `requires`), and the rest of `kit/tools` (tests, font baking,
   diagnostics tooling).
 
+Local changes on top of the vendored tree (re-apply after updating):
+
+- `kit/runtime/fonts/japanese.json` + `OFL-NotoSansJP.txt` — small
+  Japanese label atlas baked by `tools/make_japanese_atlas.py`
+  (Noto Sans CJK JP Bold, OFL-1.1). The upstream CJK atlas lacks
+  the kanji a Japanese taxi meter needs, and pixel-image sprites
+  do not reach the Store renderer (native dialect refuses image
+  uploads), so the labels are glyph-atlas text.
+- `kit/runtime/fonts.js` — an explicit `font: 'japanese'` request
+  is not redirected to the `cjk` family.
+
 To update: re-copy the same paths from a newer upstream commit,
-update the commit hash above, re-run the tests and a
-`--preview-only` build, and bump the app version if the runtime
-changed behaviour.
+update the commit hash above, re-apply the local changes, re-run
+the tests and a `--preview-only` build, and bump the app version
+if the runtime changed behaviour.
