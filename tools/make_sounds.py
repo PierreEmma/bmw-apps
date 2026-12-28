@@ -63,7 +63,8 @@ def tone(buf, start, dur, f, amp, decay=6.0, bright=0.35):
 def render(events, dur):
     buf = [[0.0, 0.0] for _ in range(int(dur * RATE))]
     for start, length, note, amp, decay in events:
-        tone(buf, start, length, freq(note), amp, decay)
+        f = note if isinstance(note, (int, float)) else freq(note)
+        tone(buf, start, length, f, amp, decay)
     return buf
 
 
@@ -103,9 +104,85 @@ def cutin(step):
     return buf
 
 
+# --- slot machine clips (mirrored in apps/taxi_meter/mix.js) ---
+# Reel stops at 1.2 / 2.0 / 3.0 s, a reach holds the last reel to
+# 3.4 s (slot.js); the spin clips carry the tick loop and the
+# stop thuds so picture and sound stay in sync on every channel.
+
+def _tick(events, t, hi):
+    events.append((t, 0.05, "E7" if hi else "B6", 0.35, 30.0))
+
+
+def _don(events, t, amp=1.0):
+    events.append((t, 0.35, "C3", amp, 9.0))
+    events.append((t, 0.2, "G3", amp * 0.5, 12.0))
+
+
+def _ticks(events, t0, t1, step, hi):
+    t = t0
+    while t < t1 - 0.001:
+        _tick(events, round(t, 3), hi)
+        hi = not hi
+        t += step
+    return hi
+
+
+def slot_spin():
+    events, hi = [], True
+    hi = _ticks(events, 0.0, 1.2, 0.10, hi)
+    _don(events, 1.2)
+    hi = _ticks(events, 1.2, 2.0, 0.14, hi)
+    _don(events, 2.0)
+    _ticks(events, 2.0, 3.0, 0.20, hi)
+    _don(events, 3.0, 0.8)
+    return render(events, 3.1)
+
+
+def slot_reach():
+    events, hi = [], True
+    hi = _ticks(events, 0.0, 1.2, 0.10, hi)
+    _don(events, 1.2)
+    hi = _ticks(events, 1.2, 2.0, 0.14, hi)
+    _don(events, 2.0, 1.1)
+    # Riser over a drumroll that tightens as the last reel crawls.
+    for i, note in enumerate(["C6", "D6", "E6", "G6", "A6", "C7"]):
+        events.append((2.05 + i * 0.2, 0.35, note, 0.55, 6.0))
+    t, step = 2.0, 0.12
+    while t < 3.35:
+        _tick(events, round(t, 3), hi)
+        hi = not hi
+        t += step
+        step = max(0.05, step * 0.92)
+    _don(events, 3.4, 0.8)
+    return render(events, 3.5)
+
+
+def slot_win():
+    events = []
+    for i, note in enumerate(["C5", "E5", "G5", "C6", "E6", "G6", "C7"]):
+        events.append((i * 0.11, 0.9, note, 0.85, 5.0))
+    for note in ["C6", "E6", "G6", "C7"]:
+        events.append((0.77, 1.4, note, 0.5, 2.6))
+    # Coin shower: a deterministic rain of little pings.
+    pings = ["E7", "B6", "G6", "E6", "B6", "E7", "G6", "B6"]
+    t, i = 0.1, 0
+    while t < 2.0:
+        events.append((round(t, 3), 0.25, pings[i % len(pings)], 0.3, 14.0))
+        t += 0.07
+        i += 1
+    return render(events, 2.2)
+
+
+def slot_lose():
+    return render([(0.0, 0.5, "E5", 0.55, 4.0),
+                   (0.28, 0.5, "C5", 0.55, 4.0),
+                   (0.56, 0.55, "A4", 0.5, 3.5)], 1.1)
+
+
 CLIPS = [("coin", coin()), ("combo", combo())] + [
     ("cutin%d" % (i + 1), cutin(i)) for i in range(5)
-]
+] + [("slotspin", slot_spin()), ("slotreach", slot_reach()),
+     ("slotwin", slot_win()), ("slotlose", slot_lose())]
 LEVELS = [("soft", 0.16), ("on", 0.45)]  # peak after normalising
 
 

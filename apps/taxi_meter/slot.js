@@ -36,23 +36,53 @@ function spin(random, winChance) {
   return { win: false, reels: reels };
 }
 
-/* Face shown on a reel while it is still spinning. */
-function spinningFace(ageMs, reelIndex) {
-  var step = Math.floor(ageMs / 90) + reelIndex * 2;
+/* Face shown on a reel while it is still spinning. During a
+ * reach the last reel crawls (slow), so the 7 can be watched
+ * coming round - and going past. */
+function spinningFace(ageMs, reelIndex, slow) {
+  var step = Math.floor(ageMs / (slow ? 240 : 90)) + reelIndex * 2;
   return SYMBOLS[((step % SYMBOLS.length) + SYMBOLS.length) % SYMBOLS.length];
 }
 
-/* When each reel stops, ms after the cut-in starts. */
-var REEL_STOP_MS = [700, 1050, 1400];
-var REVEAL_MS = REEL_STOP_MS[2];
+/* When each reel stops, ms after the cut-in starts. The stops
+ * stretch out (1.2 / 2.0 / 3.0 s) so the spin can be savoured;
+ * a reach (first two reels 7) holds the last reel back to 3.4 s
+ * while it crawls. The band then lingers ~0.8 s on the result,
+ * about 4 s all in (4.2 s on a reach). */
+var REEL_STOP_MS = [1200, 2000, 3000];
+var REACH_STOP_MS = 3400;
+var RESULT_HOLD_MS = 800;
+
+function isReach(reels) {
+  return !!reels && reels[0] === '7' && reels[1] === '7';
+}
+function reelStopMs(reels) {
+  return [REEL_STOP_MS[0], REEL_STOP_MS[1],
+    isReach(reels) ? REACH_STOP_MS : REEL_STOP_MS[2]];
+}
+function revealMs(reels) { return reelStopMs(reels)[2]; }
+function bandMs(reels) { return revealMs(reels) + RESULT_HOLD_MS; }
+
+/* True while a reach is being milked: two 7s down, last reel
+ * still crawling. */
+function reachActive(reels, ageMs) {
+  return isReach(reels) && ageMs >= REEL_STOP_MS[1] &&
+    ageMs < REACH_STOP_MS;
+}
 
 module.exports = {
   WIN_CHANCE: WIN_CHANCE,
   DISCOUNT_RATE: DISCOUNT_RATE,
   SYMBOLS: SYMBOLS,
   REEL_STOP_MS: REEL_STOP_MS,
-  REVEAL_MS: REVEAL_MS,
+  REACH_STOP_MS: REACH_STOP_MS,
+  RESULT_HOLD_MS: RESULT_HOLD_MS,
   discountFor: discountFor,
   spin: spin,
-  spinningFace: spinningFace
+  spinningFace: spinningFace,
+  isReach: isReach,
+  reelStopMs: reelStopMs,
+  revealMs: revealMs,
+  bandMs: bandMs,
+  reachActive: reachActive
 };

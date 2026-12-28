@@ -78,6 +78,7 @@ mgu.run({
 
     /* Dopamine mode: cut-in overlay state and the cabin LED. */
     var cutin = null; // { milestone, slot, startedAtMs }
+    var cutinQueue = []; // milestones crossed mid-cut-in, shown next
     var winFlashAtMs = 0; // slot win reveal, for the gold flash
     var fareFlashAt = null; // { combo, atMs } for the screen flash
     var ambient = ambientMod.createAmbient(ctx.signals, log);
@@ -106,24 +107,42 @@ mgu.run({
     if (ctx.onPanic) ctx.onPanic(function (on) {
       if (on) { ambient.setCycling(false); sound.stop(); mix.stop(); }
     });
+    function cutinBandMs(c) {
+      return c.slot ? slotMod.bandMs(c.slot.reels) : 1600;
+    }
+    function startCutin(e, nowMs) {
+      cutin = { milestone: e.milestone, slot: e.slot, startedAtMs: nowMs };
+      if (!dopa()) return;
+      ambient.flash(e.milestone.slot);
+      if (!e.slot) {
+        sound.cutin(e.milestone.at, soundLevel());
+        return;
+      }
+      /* Slot spin: the spin/reach clip carries the tick loop and
+       * reel-stop thuds in sync; win/lose lands on the reveal. */
+      sound.slot(slotMod.isReach(e.slot.reels) ? 'reach' : 'spin',
+        soundLevel());
+      var reveal = setTimeout(function () {
+        if (!dopa()) return;
+        if (e.slot.win) {
+          winFlashAtMs = Date.now();
+          ambient.flash(5);
+          sound.slot('win', soundLevel());
+        } else {
+          sound.slot('lose', soundLevel());
+        }
+      }, slotMod.revealMs(e.slot.reels));
+      if (reveal.unref) reveal.unref();
+    }
     function handleEvents(events, nowMs) {
       events.forEach(function (e) {
         if (e.type === 'milestone') {
-          cutin = { milestone: e.milestone, slot: e.slot, startedAtMs: nowMs };
-          if (dopa()) {
-            ambient.flash(e.milestone.slot);
-            sound.cutin(e.milestone.at, soundLevel());
-            if (e.slot && e.slot.win) {
-              /* Reveal moment (third reel stops): gold flash,
-               * cabin LED flash and the longest fanfare. */
-              var reveal = setTimeout(function () {
-                if (!dopa()) return;
-                winFlashAtMs = Date.now();
-                ambient.flash(5);
-                sound.cutin(10000, soundLevel());
-              }, slotMod.REVEAL_MS);
-              if (reveal.unref) reveal.unref();
-            }
+          /* A milestone crossed while a cut-in is still spinning
+           * queues behind it instead of stomping the reels. */
+          if (cutin && nowMs - cutin.startedAtMs < cutinBandMs(cutin)) {
+            cutinQueue.push(e);
+          } else {
+            startCutin(e, nowMs);
           }
         }
         if (e.type === 'fareUp' && dopa()) {
@@ -164,6 +183,10 @@ mgu.run({
       var s = currentSpeed(now);
       if (s.kmh != null) trip.sample(now, s.kmh, s.demo);
       pollEvents(now);
+      if (cutinQueue.length &&
+          (!cutin || now - cutin.startedAtMs >= cutinBandMs(cutin))) {
+        startCutin(cutinQueue.shift(), now);
+      }
       syncLed();
     }, 500);
     if (feed.unref) feed.unref();
@@ -468,15 +491,21 @@ mgu.run({
       /* milestone cut-in: a slanted band across the whole face */
       if (dp && cutin) {
         var age = nowMs - cutin.startedAtMs;
-        var cutinMs = cutin.slot ? 2300 : 1600;
+        var cutinMs = cutinBandMs(cutin);
         if (age > cutinMs) cutin = null;
         else {
           var m = cutin.milestone;
           var slide = age < 250 ? (age / 250 - 1) * W
             : age > cutinMs - 250 ? (age - (cutinMs - 250)) / 250 * W : 0;
           var cy = H / 2, bh2 = 110, skew = 90;
+          /* Reach: two 7s down, last reel crawling - the band
+           * strobes red/gold while it is milked. */
+          var reach = !!(cutin.slot &&
+            slotMod.reachActive(cutin.slot.reels, age));
+          var bandBg = reach
+            ? (Math.floor(age / 180) % 2 ? '#c0392b' : '#b8860b') : m.bg;
           cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
-            [slide + W + skew, cy - bh2], [slide, cy - bh2]], m.bg);
+            [slide + W + skew, cy - bh2], [slide, cy - bh2]], bandBg);
           cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
             [slide + W + 14, cy + bh2 - 14], [slide - skew + 14, cy + bh2 - 14]], m.bg2);
           cv.quad([[slide + 14, cy - bh2 + 14], [slide + W + skew - 14, cy - bh2 + 14],
@@ -498,15 +527,20 @@ mgu.run({
              * the milestone words while they spin, then the result. */
             drawLabel(cv, amount, 52, W / 2 + slide, cy - 76, '#ffffff', m.bg);
             var slot = cutin.slot;
+            var stops = slotMod.reelStopMs(slot.reels);
             for (var ri = 0; ri < 3; ri++) {
               var rx = W / 2 + slide + (ri - 1) * 104 - 44;
-              var stopped = age >= slotMod.REEL_STOP_MS[ri];
+              var stopped = age >= stops[ri];
+              var crawling = reach && ri === 2;
               var face = stopped ? slot.reels[ri]
-                : slotMod.spinningFace(age, ri);
-              var jitter = stopped ? 0 : Math.round(Math.sin(age / 28 + ri * 2) * 5);
+                : slotMod.spinningFace(age, ri, crawling);
+              var jitter = stopped ? 0
+                : Math.round(Math.sin(age / (crawling ? 90 : 28) + ri * 2)
+                  * (crawling ? 9 : 5));
               cv.roundRect(rx, cy - 42 + jitter, 88, 84, 10, '#ffffff');
-              cv.strokeRoundRect(rx, cy - 42 + jitter, 88, 84, 10, 5,
-                stopped && slot.win ? '#ffd700' : '#111111');
+              cv.strokeRoundRect(rx, cy - 42 + jitter, 88, 84, 10,
+                crawling ? 8 : 5,
+                crawling || (stopped && slot.win) ? '#ffd700' : '#111111');
               if (face === '円') {
                 drawLabel(cv, face, 52, rx + 44, cy + jitter, '#c0392b', '#ffffff');
               } else {
@@ -515,7 +549,10 @@ mgu.run({
                   { align: 'center', font: 'num', literal: true });
               }
             }
-            if (age < slotMod.REVEAL_MS) {
+            if (reach) {
+              drawLabel(cv, 'リーチ!!', 52, W / 2 + slide, cy + 80,
+                Math.floor(age / 180) % 2 ? '#ffee00' : '#ffffff', bandBg);
+            } else if (age < slotMod.revealMs(slot.reels)) {
               if (m.latin) {
                 cv.text(m.latin, W / 2 + slide - 8, cy + 94, 42, '#ffee00',
                   { align: 'right', font: 'bold', literal: true });

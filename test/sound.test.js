@@ -18,6 +18,12 @@ assert.strictEqual(sound.clipForMilestone(7500, 'on'), 'cutin4_on');
 assert.strictEqual(sound.clipForMilestone(10000, 'on'), 'cutin5_on');
 assert.strictEqual(sound.clipForMilestone(3000, 'on'), null);
 assert.strictEqual(sound.clipForMilestone(1000, 'off'), null);
+assert.strictEqual(sound.clipForSlot('spin', 'on'), 'slotspin_on');
+assert.strictEqual(sound.clipForSlot('reach', 'soft'), 'slotreach_soft');
+assert.strictEqual(sound.clipForSlot('win', 'on'), 'slotwin_on');
+assert.strictEqual(sound.clipForSlot('lose', 'on'), 'slotlose_on');
+assert.strictEqual(sound.clipForSlot('win', 'off'), null);
+assert.strictEqual(sound.clipForSlot('bogus', 'on'), null);
 
 /* Every clip is a real MP3 (ID3 or frame sync) with a sane length. */
 Object.keys(clips).forEach(function (key) {
@@ -25,7 +31,7 @@ Object.keys(clips).forEach(function (key) {
   assert.ok(data.length > 4000, key + ' too small');
   assert.ok(data.slice(0, 3).toString() === 'ID3' ||
     (data[0] === 0xff && (data[1] & 0xe0) === 0xe0), key + ' not MP3');
-  assert.ok(clips[key].ms >= 400 && clips[key].ms <= 2000, key + ' ms');
+  assert.ok(clips[key].ms >= 400 && clips[key].ms <= 3600, key + ' ms');
 });
 
 /* Fake car: AudioManager + overlay player, recording the call
@@ -257,6 +263,35 @@ settle().then(function () {
       return c[0] === 'playFile' && /cutin1_on\.mp3$/.test(c[1].path);
     }), 'cut-in fell back to overlay');
     return s7.stop();
+  });
+}).then(function () {
+  /* Slot sequence: spin clip runs, a fare-up coin during it is
+   * dropped, the win clip queues tight behind the spin (no
+   * 800 ms coin gap, no +250 ms pad) and plays at its end. */
+  var car8 = fakeCar();
+  var s8 = sound.createSound(car8.signals, null, { tmpDir: os.tmpdir() });
+  now += 60000;
+  var t0 = now;
+  s8.slot('reach', 'on');
+  return settle().then(function () {
+    assert.ok(car8.calls.some(function (c) {
+      return c[0] === 'playFile' && /slotreach_on\.mp3$/.test(c[1].path);
+    }), 'reach clip played');
+    s8.fareUp(3, 'on');            // coin during the spin: dropped
+    s8.slot('win', 'on');          // queued onto the reveal
+    assert.strictEqual(s8.state().pending, 'slotwin_on');
+    now = t0 + 3500;               // spin clip over (timer is real-time)
+    return new Promise(function (resolve) { setTimeout(resolve, 3700); });
+  }).then(function () {
+    return settle();
+  }).then(function () {
+    assert.ok(car8.calls.some(function (c) {
+      return c[0] === 'playFile' && /slotwin_on\.mp3$/.test(c[1].path);
+    }), 'win clip played after spin');
+    assert.ok(!car8.calls.some(function (c) {
+      return c[0] === 'playFile' && /coin_on\.mp3$/.test(c[1].path);
+    }), 'coin during spin dropped');
+    return s8.stop();
   });
 }).then(function () {
   Date.now = realNow;

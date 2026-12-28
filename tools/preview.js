@@ -11,6 +11,7 @@
  *     preview/taxi-dopa.png               dopamine style
  *     preview/taxi-cutin.png              dopamine style, 2,500 yen cut-in
  *     preview/taxi-flash.png              dopamine style, cut-in screen flash
+ *     preview/taxi-slot-reach.png         slot reach, last reel crawling
  *     preview/taxi-slot-win.png           slot reels stopped on 777 (win)
  *     preview/taxi-slot-discount.png      fare after the slot discount
  */
@@ -134,6 +135,7 @@ console.log('2500 yen cut-in at demo second', cs);
 runScenario('dopa', cs, [
   { file: 'taxi-flash.png', advanceMs: 80 },
   { file: 'taxi-cutin.png', advanceMs: 520 },
+  { file: 'taxi-slot-reach.png', advanceMs: 2000 },
   { file: 'taxi-slot-win.png', advanceMs: 900 },
   { file: 'taxi-slot-discount.png', advanceMs: 900 }
 ], [0.9, 0.1, 0.3, 0.5, 0.1]);

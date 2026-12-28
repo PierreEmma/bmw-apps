@@ -20,13 +20,14 @@ assert(flash.fareFlash(1, 0, 'strong').alpha > flash.fareFlash(1, 0, 'on').alpha
   'strong is brighter');
 assert(flash.fareFlash(1, 0, 'strong').alpha <= 0.9, 'strong stays capped');
 
-/* cut-in: four pulses across 1.6 s, dark between them */
-[0, 400, 800, 1200].forEach(function (t) {
+/* cut-in: pulses across the band (slot spin runs ~4 s) */
+[0, 400, 800, 1200, 2000, 2800, 3600].forEach(function (t) {
   var c = flash.cutinFlash(t, 'on', '#ff8a00');
   assert(c && c.color === '#ff8a00' && c.alpha > 0.5, 'cut-in pulse at ' + t);
 });
 assert.strictEqual(flash.cutinFlash(330, 'on', '#ff8a00'), null, 'dark between pulses');
-assert.strictEqual(flash.cutinFlash(1600, 'on', '#ff8a00'), null, 'done with the band');
+assert.strictEqual(flash.cutinFlash(1600, 'on', '#ff8a00'), null, 'dark between pulses');
+assert.strictEqual(flash.cutinFlash(4200, 'on', '#ff8a00'), null, 'done with the band');
 assert.strictEqual(flash.cutinFlash(0, 'off', '#ff8a00'), null, 'off means off');
 
 console.log('flash tests passed');

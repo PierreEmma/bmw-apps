@@ -83,6 +83,16 @@ function clipForMilestone(atYen, level) {
   var base = MILESTONE_CLIP[atYen];
   return base ? base + '_' + level : null;
 }
+/* Slot clips: the spin/reach clip carries the tick loop and the
+ * reel-stop thuds in sync with the reels; win/lose land on the
+ * reveal. kind: 'spin' | 'reach' | 'win' | 'lose'. */
+var SLOT_CLIP = { spin: 'slotspin', reach: 'slotreach',
+  win: 'slotwin', lose: 'slotlose' };
+function clipForSlot(kind, level) {
+  if (level !== 'soft' && level !== 'on') return null;
+  var base = SLOT_CLIP[kind];
+  return base ? base + '_' + level : null;
+}
 
 function createSound(signals, log, opts) {
   opts = opts || {};
@@ -252,25 +262,25 @@ function createSound(signals, log, opts) {
       timer = null;
       var key = pending;
       pending = null;
-      if (key) start(key, true);
+      if (key) start(key.key, true, key.tight);
     }, wait);
     if (timer.unref) timer.unref();
   }
 
-  function start(key, isCutin) {
+  function start(key, isCutin, tight) {
     if (disabled || !signals || !clips[key]) return;
     var now = Date.now();
     if (now < cooldownUntil) return;
     if (playing || now < busyUntil) {
       // A cut-in waits its turn; a coin that would overlap is
       // dropped, so fast fare steps never pile up.
-      if (isCutin) { pending = key; schedule(); }
+      if (isCutin) { pending = { key: key, tight: tight }; schedule(); }
       return;
     }
     if (!isCutin && now - lastStartAt < MIN_GAP_MS) return;
     playing = true;
     lastStartAt = now;
-    busyUntil = now + clips[key].ms + 250;
+    busyUntil = now + clips[key].ms + (tight ? 0 : 250);
     playOnce(key).then(function () {
       failures = 0;
       info('played ' + key);
@@ -302,6 +312,14 @@ function createSound(signals, log, opts) {
       var key = clipForMilestone(atYen, level);
       if (key) start(key, true);
     },
+    /* Slot sequence clips queue like cut-ins (never dropped, the
+     * 800 ms coin gap does not apply) and run tight back to back:
+     * spin/reach first, win/lose queued onto the reveal. Fare-up
+     * coins during the spin fall in the busy window and drop. */
+    slot: function (kind, level) {
+      var key = clipForSlot(kind, level);
+      if (key) start(key, true, true);
+    },
     /* Mode or setting switched off: stop the player and remove
      * only the connection this app made. */
     stop: function () {
@@ -327,7 +345,8 @@ function createSound(signals, log, opts) {
     },
     state: function () {
       return { owner: owner, foreign: foreign, disabled: disabled,
-        failures: failures, pending: pending, channel: activeChannel };
+        failures: failures, pending: pending ? pending.key : null,
+        channel: activeChannel };
     }
   };
 }
@@ -336,5 +355,6 @@ module.exports = {
   createSound: createSound,
   CHANNELS: CHANNELS,
   clipForFareUp: clipForFareUp,
-  clipForMilestone: clipForMilestone
+  clipForMilestone: clipForMilestone,
+  clipForSlot: clipForSlot
 };

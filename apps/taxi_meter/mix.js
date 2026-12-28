@@ -70,6 +70,8 @@ function eventsFor(base) {
       [0.09, 0.16, 'G6', 0.8, 12], [0.18, 0.4, 'B6', 0.9, 7],
       [0.27, 0.35, 'E7', 0.45, 8]] };
   }
+  var slotSpec = slotEvents(base);
+  if (slotSpec) return slotSpec;
   var m = /^cutin([1-5])$/.exec(base);
   if (!m) return null;
   var step = parseInt(m[1], 10) - 1;
@@ -89,6 +91,65 @@ function eventsFor(base) {
     });
   }
   return { dur: dur, events: events };
+}
+
+/* Slot clips, same events as tools/make_sounds.py: tick loop and
+ * reel-stop thuds baked into one clip per outcome so the sound
+ * stays in sync with the reels (stops at 1.2 / 2.0 / 3.0 s, a
+ * reach holds the last reel to 3.4 s; see slot.js). */
+function slotEvents(base) {
+  var events = [], hi = true, t, step, i;
+  function tick(at) {
+    events.push([at, 0.05, hi ? 'E7' : 'B6', 0.35, 30]);
+    hi = !hi;
+  }
+  function don(at, amp) {
+    events.push([at, 0.35, 'C3', amp || 1, 9]);
+    events.push([at, 0.2, 'G3', (amp || 1) * 0.5, 12]);
+  }
+  function ticks(t0, t1, gap) {
+    for (t = t0; t < t1 - 0.001; t += gap) tick(Math.round(t * 1000) / 1000);
+  }
+  if (base === 'slotspin' || base === 'slotreach') {
+    ticks(0, 1.2, 0.10); don(1.2);
+    ticks(1.2, 2.0, 0.14); don(2.0, base === 'slotreach' ? 1.1 : 1);
+    if (base === 'slotspin') {
+      ticks(2.0, 3.0, 0.20); don(3.0, 0.8);
+      return { dur: 3.1, events: events };
+    }
+    ['C6', 'D6', 'E6', 'G6', 'A6', 'C7'].forEach(function (n, j) {
+      events.push([2.05 + j * 0.2, 0.35, n, 0.55, 6]);
+    });
+    t = 2.0; step = 0.12;
+    while (t < 3.35) {
+      tick(Math.round(t * 1000) / 1000);
+      t += step;
+      step = Math.max(0.05, step * 0.92);
+    }
+    don(3.4, 0.8);
+    return { dur: 3.5, events: events };
+  }
+  if (base === 'slotwin') {
+    ['C5', 'E5', 'G5', 'C6', 'E6', 'G6', 'C7'].forEach(function (n, j) {
+      events.push([j * 0.11, 0.9, n, 0.85, 5]);
+    });
+    ['C6', 'E6', 'G6', 'C7'].forEach(function (n) {
+      events.push([0.77, 1.4, n, 0.5, 2.6]);
+    });
+    var pings = ['E7', 'B6', 'G6', 'E6', 'B6', 'E7', 'G6', 'B6'];
+    i = 0;
+    for (t = 0.1; t < 2.0; t += 0.07) {
+      events.push([Math.round(t * 1000) / 1000, 0.25,
+        pings[i % pings.length], 0.3, 14]);
+      i += 1;
+    }
+    return { dur: 2.2, events: events };
+  }
+  if (base === 'slotlose') {
+    return { dur: 1.1, events: [[0, 0.5, 'E5', 0.55, 4],
+      [0.28, 0.5, 'C5', 0.55, 4], [0.56, 0.55, 'A4', 0.5, 3.5]] };
+  }
+  return null;
 }
 
 /* Render one clip key ('coin_on', 'cutin3_soft', ...) as S16LE

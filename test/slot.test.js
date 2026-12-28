@@ -36,7 +36,34 @@ assert.strictEqual(slot.discountFor(-500), 0);
 var faces = {};
 for (var t = 0; t < 1000; t += 90) faces[slot.spinningFace(t, 0)] = true;
 assert.strictEqual(Object.keys(faces).length, slot.SYMBOLS.length);
-assert.deepStrictEqual(slot.REEL_STOP_MS, [700, 1050, 1400]);
-assert.strictEqual(slot.REVEAL_MS, 1400);
+/* Longer spin: stops stretch to 1.2 / 2.0 / 3.0 s, band ~3.8 s. */
+assert.deepStrictEqual(slot.REEL_STOP_MS, [1200, 2000, 3000]);
+assert.deepStrictEqual(slot.reelStopMs(['3', '5', '9']), [1200, 2000, 3000]);
+assert.strictEqual(slot.revealMs(['3', '5', '9']), 3000);
+assert.strictEqual(slot.bandMs(['3', '5', '9']), 3800);
+
+/* Reach: two 7s hold the last reel to 3.4 s, band ~4.2 s, win
+ * or lose - the near miss is milked either way. */
+assert.strictEqual(slot.isReach(['7', '7', '7']), true);
+assert.strictEqual(slot.isReach(['7', '7', '3']), true);
+assert.strictEqual(slot.isReach(['7', '3', '7']), false);
+assert.deepStrictEqual(slot.reelStopMs(['7', '7', '3']), [1200, 2000, 3400]);
+assert.strictEqual(slot.bandMs(['7', '7', '7']), 4200);
+assert.strictEqual(slot.reachActive(['7', '7', '3'], 1999), false);
+assert.strictEqual(slot.reachActive(['7', '7', '3'], 2000), true);
+assert.strictEqual(slot.reachActive(['7', '7', '3'], 3399), true);
+assert.strictEqual(slot.reachActive(['7', '7', '3'], 3400), false);
+assert.strictEqual(slot.reachActive(['3', '5', '9'], 2500), false);
+
+/* The crawling last reel changes face far less often. */
+var fastChanges = 0, slowChanges = 0, prevF = null, prevS = null;
+for (var t2 = 2000; t2 < 3400; t2 += 30) {
+  var f2 = slot.spinningFace(t2, 2), s2 = slot.spinningFace(t2, 2, true);
+  if (prevF !== null && f2 !== prevF) fastChanges++;
+  if (prevS !== null && s2 !== prevS) slowChanges++;
+  prevF = f2; prevS = s2;
+}
+assert.ok(slowChanges < fastChanges / 2,
+  'reach crawl is slow: ' + slowChanges + ' vs ' + fastChanges);
 
 console.log('all slot tests passed');

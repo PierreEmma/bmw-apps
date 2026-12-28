@@ -43,7 +43,7 @@ CHARS = ('賃走運空車実支払高速早朝割障予約経由地迎円東京�
          # and digits so mixed labels draw in one run
          '初乗突破大台限界万超入次残りえコンボ0123456789,Lv.! ?'
          # slot machine: win/lose words and the discount label
-         '当た残念引スロット…-')
+         '当た残念引スロット…-リーチ')
 SIZES = (32, 34, 36, 46, 52, 64)
 ATLAS_W = 1024
 
