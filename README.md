@@ -45,6 +45,17 @@ Since 0.2.1 the whole face also flashes (setting **Screen flash
 white/yellow pulse at every fare step, a double gold pulse every
 fifth combo step, and four pulses in the milestone colour across
 each cut-in. Yazaki style never flashes.
+Since 0.2.2 there are sound effects too (setting **Sound
+(dopamine mode)**: Off / Soft / On, default On): a short coin ping
+at every fare step, a rising arpeggio every fifth combo step, and
+a fanfare at each cut-in, transposed up per milestone. The clips
+are synthesized (`tools/make_sounds.py`, no samples) and played
+through BMW's own app audio channel (`OapGenericOverlay` player +
+GENIVI AudioManager routing to the front speakers, the sequence
+Active Sound verified in a G21). Best-effort: while CarPlay sends
+audio the car mutes that channel, so the sounds may stay silent
+then; the announcement (interrupt) channel is deliberately not
+used. Yazaki style is silent.
 With **Cabin LED follows dopamine mode** on, the cabin ambient light
 cycles its colour slots while dopamine mode is on and flashes at
 each cut-in, through the same SOME/IP fields the car's own menu

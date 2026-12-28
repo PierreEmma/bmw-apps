@@ -1,5 +1,5 @@
 {
-  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, plus a dopamine mode with fare cut-ins, screen flashes and cabin ambient-light cycling",
+  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, plus a dopamine mode with fare cut-ins, screen flashes, coin sounds and cabin ambient-light cycling",
   "id": "taxi_meter",
   "loggingId": "OA9E",
   "mguHmi": [
@@ -94,6 +94,26 @@
         [
           "strong",
           "Strong"
+        ]
+      ],
+      "type": "choice"
+    },
+    {
+      "default": "on",
+      "key": "sound",
+      "label": "Sound (dopamine mode)",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "soft",
+          "Soft"
+        ],
+        [
+          "on",
+          "On"
         ]
       ],
       "type": "choice"
@@ -244,11 +264,32 @@
       "ambientLightInteriorColour": "w",
       "statusAmbientLightInteriorColour": "rs"
     },
+    "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
+      "_instances": [
+        "OapGenericOverlay"
+      ],
+      "_optional": "dopamine-mode coin / cut-in sounds",
+      "_methods": [
+        "playFile",
+        "sendButtonEvent"
+      ]
+    },
+    "org.genivi.am.commandinterface.CommandControl": {
+      "_instances": "1",
+      "_optional": "route the app audio channel to the front speakers",
+      "_methods": [
+        "getListMainSources",
+        "getListMainSinks",
+        "getListMainConnections",
+        "connect",
+        "disconnect"
+      ]
+    },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs"
     }
   },
   "title": "Taxi Meter",
   "vendor": "custom",
-  "version": "0.2.1"
+  "version": "0.2.2"
 }

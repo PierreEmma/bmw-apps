@@ -19,6 +19,7 @@ var Car = require('./kit/car');
 var logic = require('./logic');
 var ambientMod = require('./ambient');
 var flashMod = require('./flash');
+var soundMod = require('./sound');
 
 var W = 1600, H = 520;
 
@@ -78,22 +79,36 @@ mgu.run({
     var fareFlashAt = null; // { combo, atMs } for the screen flash
     var ambient = ambientMod.createAmbient(ctx.signals, log);
     var ambientStarted = false;
+    var sound = soundMod.createSound(ctx.signals, log);
     function dopa() { return settings.get('meterStyle') === 'dopa'; }
+    function soundLevel() { return dopa() ? settings.get('sound') || 'on' : 'off'; }
     function syncLed() {
       var on = dopa() && settings.get('ambientLed') !== false;
       if (on && !ambientStarted) { ambientStarted = true; ambient.start(); }
       ambient.setCycling(on);
+      if (soundLevel() === 'off') sound.stop();
     }
     if (settings.onChange) settings.onChange(syncLed);
-    if (ctx.onPanic) ctx.onPanic(function (on) { if (on) ambient.setCycling(false); });
+    if (ctx.onPanic) ctx.onPanic(function (on) {
+      if (on) { ambient.setCycling(false); sound.stop(); }
+    });
     function handleEvents(events, nowMs) {
       events.forEach(function (e) {
         if (e.type === 'milestone') {
           cutin = { milestone: e.milestone, startedAtMs: nowMs };
-          if (dopa()) ambient.flash(e.milestone.slot);
+          if (dopa()) {
+            ambient.flash(e.milestone.slot);
+            sound.cutin(e.milestone.at, soundLevel());
+          }
         }
         if (e.type === 'fareUp' && dopa()) {
           fareFlashAt = { combo: e.combo, atMs: nowMs };
+          // A milestone in the same poll gets the fanfare instead
+          // of the coin, so the two never stack.
+          var milestone = events.some(function (x) {
+            return x.type === 'milestone';
+          });
+          if (!milestone) sound.fareUp(e.combo, soundLevel());
         }
       });
     }
