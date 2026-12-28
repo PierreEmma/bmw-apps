@@ -24,6 +24,12 @@ assert.strictEqual(sound.clipForSlot('win', 'on'), 'slotwin_on');
 assert.strictEqual(sound.clipForSlot('lose', 'on'), 'slotlose_on');
 assert.strictEqual(sound.clipForSlot('win', 'off'), null);
 assert.strictEqual(sound.clipForSlot('bogus', 'on'), null);
+assert.strictEqual(sound.clipForSlot('revival', 'on'), 'revival_on');
+assert.strictEqual(sound.clipForSlot('revival', 'soft'), 'revival_soft');
+assert.strictEqual(sound.clipForPay('on'), 'payfare_on');
+assert.strictEqual(sound.clipForPay('soft'), 'payfare_soft');
+assert.strictEqual(sound.clipForPay('off'), null);
+assert.ok(clips.revival_on && clips.payfare_on, 'new clips bundled');
 
 /* Every clip is a real MP3 (ID3 or frame sync) with a sane length. */
 Object.keys(clips).forEach(function (key) {

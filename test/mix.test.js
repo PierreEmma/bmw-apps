@@ -23,6 +23,9 @@ for (var j = 0; j < soft.pcm.length; j += 2) {
 }
 assert.ok(softPeak < peak, 'soft quieter than on');
 assert.strictEqual(mixMod.renderClip('cutin5_on').ms, 1900);
+assert.strictEqual(mixMod.renderClip('revival_on').ms, 1000);
+assert.strictEqual(mixMod.renderClip('payfare_on').ms, 2400);
+assert.ok(mixMod.renderClip('payfare_soft').pcm.length > 0);
 assert.strictEqual(mixMod.renderClip('nope_on'), null);
 assert.strictEqual(mixMod.renderClip('coin_off'), null);
 

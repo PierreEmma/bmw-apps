@@ -149,6 +149,37 @@ function slotEvents(base) {
     return { dur: 1.1, events: [[0, 0.5, 'E5', 0.55, 4],
       [0.28, 0.5, 'C5', 0.55, 4], [0.56, 0.55, 'A4', 0.5, 3.5]] };
   }
+  if (base === 'revival') {
+    /* Revival-chance riser, 0.9 s banner (slot.js). */
+    ['C6', 'E6', 'G6', 'C7', 'E7'].forEach(function (n, j) {
+      events.push([j * 0.14, 0.3, n, 0.6, 7]);
+    });
+    t = 0; step = 0.11;
+    while (t < 0.85) {
+      tick(Math.round(t * 1000) / 1000);
+      t += step;
+      step = Math.max(0.045, step * 0.88);
+    }
+    don(0.9, 0.9);
+    return { dur: 1.0, events: events };
+  }
+  if (base === 'payfare') {
+    /* Settlement fanfare. */
+    ['C5', 'E5', 'G5', 'C6', 'E6', 'G6'].forEach(function (n, j) {
+      events.push([j * 0.14, 1.0, n, 0.85, 4.5]);
+    });
+    ['C6', 'E6', 'G6', 'C7'].forEach(function (n) {
+      events.push([0.84, 1.5, n, 0.5, 2.4]);
+    });
+    var pings2 = ['E7', 'B6', 'G6', 'E6'];
+    i = 0;
+    for (t = 0.9; t < 2.1; t += 0.09) {
+      events.push([Math.round(t * 1000) / 1000, 0.25,
+        pings2[i % pings2.length], 0.28, 14]);
+      i += 1;
+    }
+    return { dur: 2.4, events: events };
+  }
   return null;
 }
 

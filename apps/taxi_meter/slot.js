@@ -1,17 +1,20 @@
 'use strict';
 /*
- * Slot machine spun on each dopamine-mode fare cut-in: three reels,
- * 777 wins a fare discount (logic.js owns the money; this file only
- * decides the outcome and the reel faces). Pure and random-injected
- * so tests are deterministic. Node 8 compatible.
+ * Slot machine spun every 500 yen in dopamine mode (and on the
+ * fare cut-ins): three reels, 777 wins a fare discount (logic.js
+ * owns the money; this file only decides the outcome and the reel
+ * faces). Pure and random-injected so tests are deterministic.
+ * Node 8 compatible.
  *
  * Reel faces are single characters drawn as glyph-atlas / latin
  * text - pixel images do not reach the Store renderer.
  */
 
-var WIN_CHANCE = 1 / 3;      // per cut-in
+var WIN_CHANCE = 1 / 3;      // per spin
 var DISCOUNT_RATE = 0.10;    // of the displayed fare at the win
-var SYMBOLS = ['7', '3', '5', '9', '円'];
+/* Digits only on the reels (a yen sign used to ride along and
+ * looked wrong in the windows). */
+var SYMBOLS = ['7', '3', '5', '9', '1'];
 
 /* Discount for a win at the given displayed fare: 10%, rounded to
  * the nearest 10 yen, never negative. */
@@ -70,6 +73,43 @@ function reachActive(reels, ageMs) {
     ageMs < REACH_STOP_MS;
 }
 
+/*
+ * Revival chance: at every 2,500 yen mark a losing spin earns one
+ * more spin. Timeline inside the same band: the first result
+ * lands, a "revival chance" banner strobes for REVIVAL_BANNER_MS,
+ * then the reels spin again (a little faster than the first spin;
+ * a reach on the second spin still crawls) and the result holds
+ * as usual. All times are ms after the band starts.
+ */
+var REVIVAL_BANNER_MS = 900;
+var REVIVAL_STOP_MS = [700, 1200, 1800];
+var REVIVAL_REACH_STOP_MS = 2200;
+
+function revivalTiming(reels, revivalReels) {
+  var bannerAt = revealMs(reels);
+  var spinAt = bannerAt + REVIVAL_BANNER_MS;
+  var stops = [
+    spinAt + REVIVAL_STOP_MS[0],
+    spinAt + REVIVAL_STOP_MS[1],
+    spinAt + (isReach(revivalReels)
+      ? REVIVAL_REACH_STOP_MS : REVIVAL_STOP_MS[2])
+  ];
+  return {
+    bannerAt: bannerAt,
+    spinAt: spinAt,
+    stops: stops,
+    revealAt: stops[2],
+    bandMs: stops[2] + RESULT_HOLD_MS
+  };
+}
+
+/* Band lifetime with an optional revival spin attached. */
+function bandMsWithRevival(reels, revivalReels) {
+  return revivalReels
+    ? revivalTiming(reels, revivalReels).bandMs
+    : bandMs(reels);
+}
+
 module.exports = {
   WIN_CHANCE: WIN_CHANCE,
   DISCOUNT_RATE: DISCOUNT_RATE,
@@ -77,6 +117,9 @@ module.exports = {
   REEL_STOP_MS: REEL_STOP_MS,
   REACH_STOP_MS: REACH_STOP_MS,
   RESULT_HOLD_MS: RESULT_HOLD_MS,
+  REVIVAL_BANNER_MS: REVIVAL_BANNER_MS,
+  REVIVAL_STOP_MS: REVIVAL_STOP_MS,
+  REVIVAL_REACH_STOP_MS: REVIVAL_REACH_STOP_MS,
   discountFor: discountFor,
   spin: spin,
   spinningFace: spinningFace,
@@ -84,5 +127,7 @@ module.exports = {
   reelStopMs: reelStopMs,
   revealMs: revealMs,
   bandMs: bandMs,
-  reachActive: reachActive
+  reachActive: reachActive,
+  revivalTiming: revivalTiming,
+  bandMsWithRevival: bandMsWithRevival
 };

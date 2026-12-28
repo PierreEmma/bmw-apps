@@ -23,6 +23,17 @@ var MILESTONES = [
   { at: 10000, text: '万超え', latin: ' LEGEND!!', bg: '#b8860b', bg2: '#ffee00', slot: 5 }
 ];
 
+/* The slot machine spins at every 500 yen mark the displayed fare
+ * crosses (1,000 / 1,500 / 2,000 / ...), not only on cut-ins; a
+ * mark that is also a cut-in milestone carries the spin inside
+ * the cut-in band. At every 2,500 yen mark a losing spin earns
+ * one revival spin. Wins bank 10% of the fare, but the banked
+ * total is capped at 30% of the fare before slot discounts, so
+ * spinning twice as often cannot discount the trip away. */
+var SLOT_STEP_YEN = 500;
+var REVIVAL_STEP_YEN = 2500;
+var SLOT_DISCOUNT_CAP_RATE = 0.30;
+
 /* Demo drive profile: flowing, a stop, crawling, flowing, a stop.
  * [seconds, km/h] segments, repeated. Used when the kit is feeding
  * demo data and the demoProfile setting is on, so the meter can be
@@ -68,6 +79,8 @@ function createTrip(opts) {
   var random = opts.random || function () { return Math.random(); };
   var slotEnabled = false;
   var slotDiscountYen = 0;   // accumulated slot winnings this trip
+  var slotWins = 0;          // 777s this trip (revival wins count)
+  var slotSpins = 0;         // spins taken this trip, revivals included
   var trip = {
     mode: 'kuusha',
     city: 'tokyo',
@@ -81,6 +94,7 @@ function createTrip(opts) {
     parisResa: false, // reservation, immediate: 4.00 EUR
     parisSupp: false, // 5th passenger supplement: 5.50 EUR
     startedAtMs: 0,
+    paidAtMs: 0,
     lastSpeedKmh: null,
     demo: false,
     combo: 0,          // fare steps taken this trip (dopamine mode)
@@ -90,6 +104,7 @@ function createTrip(opts) {
   var prevMeterYen = null;   // Tokyo meter fare at the last poll
   var prevShownYen = null;   // displayed Tokyo fare at the last poll
   var shownMilestones = {};  // at -> true, once per trip
+  var shownSlotMarks = {};   // 500-yen mark -> true, once per trip
 
   function reset() {
     trip.mode = 'kuusha';
@@ -101,14 +116,18 @@ function createTrip(opts) {
     trip.parisResa = false;
     trip.parisSupp = false;
     trip.startedAtMs = 0;
+    trip.paidAtMs = 0;
     trip.lastSpeedKmh = null;
     trip.combo = 0;
     trip.lastFareUpAtMs = 0;
     slotDiscountYen = 0;
+    slotWins = 0;
+    slotSpins = 0;
     meters = null;
     prevMeterYen = null;
     prevShownYen = null;
     shownMilestones = {};
+    shownSlotMarks = {};
   }
 
   function startHired(nowMs) {
@@ -122,13 +141,17 @@ function createTrip(opts) {
     meters.nyc.start(nowMs);
     meters.tokyo.setTimeChargeEnabled(!trip.highway);
     trip.startedAtMs = nowMs;
+    trip.paidAtMs = 0;
     trip.mode = 'jissha';
     trip.combo = 0;
     trip.lastFareUpAtMs = 0;
     slotDiscountYen = 0;
+    slotWins = 0;
+    slotSpins = 0;
     prevMeterYen = null;
     prevShownYen = null;
     shownMilestones = {};
+    shownSlotMarks = {};
   }
 
   /* The big side buttons. Returns the new mode. */
@@ -139,7 +162,10 @@ function createTrip(opts) {
       if (trip.mode === 'kuusha') startHired(nowMs);
       else if (trip.mode === 'shiharai') startHired(nowMs);
     } else if (action === 'shiharai') {
-      if (trip.mode === 'jissha') trip.mode = 'shiharai';
+      if (trip.mode === 'jissha') {
+        trip.mode = 'shiharai';
+        trip.paidAtMs = nowMs;
+      }
     } else if (action === 'kousoku') {
       trip.highway = !trip.highway;
       if (meters) meters.tokyo.setTimeChargeEnabled(!trip.highway);
@@ -240,13 +266,55 @@ function createTrip(opts) {
   }
 
   /*
-   * Fare-up / milestone events since the last poll, for the dopamine
-   * mode's pop and cut-ins. Call after feeding samples and after any
-   * button that moves the fare. Returns a list of
-   * { type: 'fareUp', steps } and { type: 'milestone', milestone }.
-   * The first poll of a trip only sets the baseline (the initial
-   * fare is not a combo step, and a pickup fee already on at the
-   * start does not fire a cut-in until the fare crosses upwards).
+   * One slot spin at a 500-yen mark, with the revival spin when a
+   * 2,500-yen mark loses. Banks any winnings (capped) and returns
+   * the slot record for the event. `shownYen` is the displayed
+   * fare at the crossing, before this spin's discount.
+   */
+  function spinAt(markYen, shownYen) {
+    function bank(win) {
+      if (!win) return 0;
+      slotWins += 1;
+      var beforeSlot = shownYen + slotDiscountYen;
+      var cap = Math.floor(beforeSlot * SLOT_DISCOUNT_CAP_RATE / 10) * 10;
+      var room = Math.max(0, cap - slotDiscountYen);
+      var won = Math.min(slot.discountFor(shownYen), room);
+      slotDiscountYen += won;
+      return won;
+    }
+    var result = slot.spin(random, opts.slotWinChance);
+    slotSpins += 1;
+    var record = {
+      at: markYen,
+      win: result.win, reels: result.reels,
+      discountYen: bank(result.win),
+      revival: null,
+      totalDiscountYen: slotDiscountYen
+    };
+    if (!result.win && markYen % REVIVAL_STEP_YEN === 0) {
+      var again = slot.spin(random, opts.slotWinChance);
+      slotSpins += 1;
+      record.revival = {
+        win: again.win, reels: again.reels,
+        discountYen: bank(again.win)
+      };
+      record.totalDiscountYen = slotDiscountYen;
+    }
+    record.finalWin = record.win
+      || !!(record.revival && record.revival.win);
+    return record;
+  }
+
+  /*
+   * Fare-up / milestone / slot events since the last poll, for the
+   * dopamine mode's pop, cut-ins and slot bands. Call after
+   * feeding samples and after any button that moves the fare.
+   * Returns { type: 'fareUp', steps }, { type: 'milestone',
+   * milestone, slot } for cut-ins, and { type: 'slot', at, slot }
+   * for plain 500-yen marks. The first poll of a trip only sets
+   * the baseline (the initial fare is not a combo step, and a
+   * pickup fee already on at the start does not fire until the
+   * fare crosses upwards).
    */
   function poll(nowMs) {
     var events = [];
@@ -260,33 +328,78 @@ function createTrip(opts) {
       events.push({ type: 'fareUp', steps: steps, combo: trip.combo });
     }
     if (prevShownYen != null && f.tokyo > prevShownYen) {
-      for (var i = 0; i < MILESTONES.length; i++) {
-        var m = MILESTONES[i];
-        if (prevShownYen < m.at && f.tokyo >= m.at && !shownMilestones[m.at]) {
-          shownMilestones[m.at] = true;
-          var ev = { type: 'milestone', milestone: m, slot: null };
+      /* Every 500-yen mark crossed, in order. A mark that is also
+       * a cut-in milestone becomes the milestone event (the spin
+       * rides inside its band); other marks are slot-only. Marks
+       * and milestones each fire once per trip, so a slot discount
+       * pulling the fare back under a mark never re-fires it. */
+      var firstMark = Math.floor(prevShownYen / SLOT_STEP_YEN) * SLOT_STEP_YEN
+        + SLOT_STEP_YEN;
+      for (var mark = firstMark; mark <= f.tokyo; mark += SLOT_STEP_YEN) {
+        if (mark < SLOT_STEP_YEN * 2) continue; // initial fare, no spin
+        var milestone = null;
+        for (var i = 0; i < MILESTONES.length; i++) {
+          if (MILESTONES[i].at === mark) milestone = MILESTONES[i];
+        }
+        if (milestone && !shownMilestones[mark]) {
+          shownMilestones[mark] = true;
+          shownSlotMarks[mark] = true;
+          var ev = { type: 'milestone', milestone: milestone, slot: null };
           if (slotEnabled) {
-            var result = slot.spin(random, opts.slotWinChance);
-            var won = result.win ? slot.discountFor(f.tokyo) : 0;
-            slotDiscountYen += won;
-            ev.slot = {
-              win: result.win, reels: result.reels,
-              discountYen: won, totalDiscountYen: slotDiscountYen
-            };
-            /* The discount may pull the fare back under the
-             * milestone; shownMilestones keeps the cut-in (and the
-             * spin) to once per trip regardless. Refresh the
-             * baseline so the drop is not read as a new crossing
-             * of a lower milestone later. */
+            ev.slot = spinAt(mark, f.tokyo);
             f = fares(nowMs);
           }
           events.push(ev);
+        } else if (!milestone && slotEnabled && !shownSlotMarks[mark]) {
+          shownSlotMarks[mark] = true;
+          var record = spinAt(mark, f.tokyo);
+          f = fares(nowMs);
+          events.push({ type: 'slot', at: mark, slot: record });
         }
       }
     }
     prevMeterYen = meterYen;
     prevShownYen = f.tokyo;
     return events;
+  }
+
+  /* The next 500-yen slot mark above the displayed fare. */
+  function nextSlotMark(nowMs) {
+    var f = fares(nowMs);
+    if (!f) return SLOT_STEP_YEN * 2;
+    var mark = Math.floor(f.tokyo / SLOT_STEP_YEN) * SLOT_STEP_YEN
+      + SLOT_STEP_YEN;
+    while (shownSlotMarks[mark]) mark += SLOT_STEP_YEN;
+    return mark;
+  }
+
+  /*
+   * Settlement summary for the pay screen: what the trip was, what
+   * the slot took off, and what is finally owed. Null before the
+   * first hire; main.js shows it while the mode is 'shiharai'.
+   */
+  function result(nowMs) {
+    var f = fares(nowMs);
+    if (!f) return null;
+    var endMs = trip.mode === 'shiharai' && trip.paidAtMs
+      ? trip.paidAtMs : nowMs;
+    return {
+      distanceMeters: f.snap.tokyo.distanceMeters,
+      elapsedSeconds: trip.startedAtMs
+        ? Math.max(0, (endMs - trip.startedAtMs) / 1000) : 0,
+      fareBeforeSlotYen: f.tokyo + slotDiscountYen,
+      slotWins: slotWins,
+      slotSpins: slotSpins,
+      slotDiscountYen: slotDiscountYen,
+      geisha: trip.geisha,
+      yoyaku: trip.yoyaku,
+      shogai: trip.shogai,
+      pickupYen: pickupYen,
+      finalYen: f.tokyo,
+      converted: fare.convertYen(f.tokyo, fx),
+      parisEur: f.paris,
+      nycUsd: f.nyc
+    };
   }
 
   /* The next cut-in above the current displayed Tokyo fare, or null. */
@@ -304,8 +417,11 @@ function createTrip(opts) {
 
   function view(nowMs) {
     var f = fares(nowMs);
-    var elapsed = trip.startedAtMs ? (nowMs - trip.startedAtMs) / 1000 : 0;
+    var endMs = trip.mode === 'shiharai' && trip.paidAtMs
+      ? trip.paidAtMs : nowMs;
+    var elapsed = trip.startedAtMs ? (endMs - trip.startedAtMs) / 1000 : 0;
     var conv = f ? fare.convertYen(f.tokyo, fx) : null;
+    var tk = f ? f.snap.tokyo : null;
     return {
       mode: trip.mode,
       city: trip.city,
@@ -315,6 +431,14 @@ function createTrip(opts) {
       elapsedSeconds: elapsed,
       distanceMeters: f ? f.snap.tokyo.distanceMeters : 0,
       progress: progress(nowMs),
+      /* The two separate gauges: next distance step / next
+       * low-speed time step (fare.js gauges()). */
+      distanceProgress: tk ? tk.distanceProgress : 0,
+      timeProgress: tk ? tk.timeProgress : 0,
+      distanceRemainingMeters: tk ? tk.distanceRemainingMeters : 0,
+      timeRemainingSeconds: tk ? tk.timeRemainingSeconds : 0,
+      timeAccumulating: tk ? tk.timeAccumulating : false,
+      result: trip.mode === 'shiharai' ? result(nowMs) : null,
       fares: f,
       converted: conv,
       night: f ? f.snap.tokyo.night : false,
@@ -329,9 +453,12 @@ function createTrip(opts) {
       },
       combo: trip.combo,
       slotDiscountYen: slotDiscountYen,
+      slotWins: slotWins,
+      slotSpins: slotSpins,
       level: 1 + Math.floor(trip.combo / 5),
       lastFareUpAtMs: trip.lastFareUpAtMs,
-      nextMilestone: nextMilestone(nowMs)
+      nextMilestone: nextMilestone(nowMs),
+      nextSlotMark: nextSlotMark(nowMs)
     };
   }
 
@@ -345,6 +472,8 @@ function createTrip(opts) {
     sample: sample,
     poll: poll,
     nextMilestone: nextMilestone,
+    nextSlotMark: nextSlotMark,
+    result: result,
     view: view,
     reset: reset
   };
@@ -353,6 +482,9 @@ function createTrip(opts) {
 module.exports = {
   CITIES: CITIES,
   MILESTONES: MILESTONES,
+  SLOT_STEP_YEN: SLOT_STEP_YEN,
+  REVIVAL_STEP_YEN: REVIVAL_STEP_YEN,
+  SLOT_DISCOUNT_CAP_RATE: SLOT_DISCOUNT_CAP_RATE,
   createTrip: createTrip,
   demoSpeed: demoSpeed,
   fmtYen: fmtYen,

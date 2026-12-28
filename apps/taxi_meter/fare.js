@@ -151,8 +151,46 @@ function createMeter(rates) {
     return Math.max(distFrac, timeFrac);
   }
 
+  /*
+   * The two gauges shown separately on the meter face: progress to
+   * the next distance step (232 m past the initial 1.0 km) and to
+   * the next low-speed time step (85 s at or below 10 km/h). Each
+   * fills and resets on its own threshold, unlike `progress`
+   * above, which merges them into one bar. The time gauge holds
+   * its value while driving fast (the accumulated low-speed
+   * seconds are kept) and while the highway switch disables the
+   * time charge; timeAccumulating says whether it is filling now.
+   */
+  function gauges() {
+    if (!state) {
+      return { distanceProgress: 0, timeProgress: 0,
+        distanceRemainingMeters: rates.initialMeters,
+        timeRemainingSeconds: rates.lowSpeedStepSeconds,
+        timeAccumulating: false };
+    }
+    var nextThreshold = rates.initialMeters
+      + state.distanceStepsCharged * rates.stepMeters;
+    var span = state.distanceStepsCharged === 0
+      ? rates.initialMeters : rates.stepMeters;
+    var remaining = Math.max(0, nextThreshold - state.distanceMeters);
+    var timeInStep = state.lowSpeedSeconds
+      - state.timeStepsCharged * rates.lowSpeedStepSeconds;
+    return {
+      distanceProgress: Math.max(0, Math.min(1, 1 - remaining / span)),
+      timeProgress: Math.max(0, Math.min(1,
+        timeInStep / rates.lowSpeedStepSeconds)),
+      distanceRemainingMeters: remaining,
+      timeRemainingSeconds: Math.max(0,
+        rates.lowSpeedStepSeconds - timeInStep),
+      timeAccumulating: state.timeChargeEnabled
+        && state.lastSpeedKmh != null
+        && state.lastSpeedKmh <= rates.lowSpeedKmh
+    };
+  }
+
   function snapshot(atMs) {
     if (!state) return null;
+    var g = gauges();
     return {
       fareYen: state.fareYen,
       distanceMeters: state.distanceMeters,
@@ -161,6 +199,11 @@ function createMeter(rates) {
       lowSpeedSeconds: state.lowSpeedSeconds,
       speedKmh: state.lastSpeedKmh,
       progress: progress(),
+      distanceProgress: g.distanceProgress,
+      timeProgress: g.timeProgress,
+      distanceRemainingMeters: g.distanceRemainingMeters,
+      timeRemainingSeconds: g.timeRemainingSeconds,
+      timeAccumulating: g.timeAccumulating,
       night: isNight(new Date(atMs), rates),
       timeChargeEnabled: state.timeChargeEnabled
     };

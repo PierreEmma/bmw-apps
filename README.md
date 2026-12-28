@@ -36,8 +36,8 @@ afternoon tarif and the NYC morning state.
 
 Two meter styles (setting **Meter style**): the Yazaki face above,
 and **Dopamine** (default since 0.2.0) - flowing rainbow bands,
-striped next-step bar, combo/level counter, amount remaining to the
-next cut-in, and a slanted cut-in band when the Tokyo fare crosses
+striped gauges, combo/level counter, amount remaining to the
+next slot spin, and a slanted cut-in band when the Tokyo fare crosses
 1,000 / 2,500 / 5,000 / 7,500 / 10,000 yen (once per trip; fees and
 the disability discount count, as they move the displayed fare).
 Since 0.2.1 the whole face also flashes (setting **Screen flash
@@ -67,15 +67,19 @@ during CarPlay). The setting can also force CarPlay mix, Overlay,
 or Interrupt (the announcement path, which may duck navigation
 prompts). Siri, calls and navigation prompts are untouched by the
 mix. Yazaki style is silent.
-Since 0.3.0 each cut-in also spins a three-reel slot machine in
-the band (setting **Slot machine on cut-ins (dopamine mode)**,
-default on; since 0.3.1 the reels stop at 1.2 / 2.0 / 3.0 s and
-the band stays up ~3.8 s, with a reachshow - two 7s hold the
-last reel back to 3.4 s while it crawls, the band strobes
-red/gold and shows リーチ!!, win or lose). One spin in three lands 777 and wins 10% of the displayed
-Tokyo fare at that moment (rounded to 10 yen) off the fare; wins
-accumulate across milestones, apply after fees and the disability
-discount, and reset on vacant. The banked amount shows in the fare
+Since 0.3.0 a three-reel slot machine spins in the band (setting
+**Slot machine every 500 yen (dopamine mode)**, default on; since
+0.3.1 the reels stop at 1.2 / 2.0 / 3.0 s and the band stays up
+~3.8 s, with a reachshow - two 7s hold the last reel back to
+3.4 s while it crawls, the band strobes red/gold and shows
+リーチ!!, win or lose). Since 0.4.0 it spins at every 500 yen
+mark the fare crosses (a smaller band off cut-ins; digit faces
+only), and a losing spin at a 2,500 yen mark earns one revival
+spin behind a 復活チャンス!! banner. One spin in three lands
+777 and wins 10% of the displayed Tokyo fare at that moment
+(rounded to 10 yen) off the fare; wins accumulate, apply after
+fees and the disability discount, reset on vacant, and the
+banked total is capped at 30% of the fare before slot discounts. The banked amount shows in the fare
 window as a slot-discount label (yen, whatever city is displayed;
 the euro/dollar conversions of the Tokyo fare already reflect it,
 while the Paris/NYC meters themselves are unchanged). A win that
@@ -88,6 +92,14 @@ same channels and Sound setting as the coin sounds, and fare-up
 coins during the spin are dropped rather than stacked. A win
 also flashes gold and flashes the cabin LED at the reveal.
 Yazaki style never spins.
+Since 0.4.0 the top of the face carries two separate gauges -
+distance to the next 232 m step and low-speed time to the next
+85 s step, each with its remaining metres/seconds; the time
+gauge greys out (高速中 / OFF) while the highway switch stops it
+charging. Pressing pay plays a settlement fanfare (dopamine
+mode) and holds a result panel - distance, ride time, fare,
+pickup/reservation/disability toggles, slot wins and discount,
+final amount with euro/dollar conversion - until vacant.
 With **Cabin LED follows dopamine mode** on, the cabin ambient light
 cycles its colour slots while dopamine mode is on and flashes at
 each cut-in, through the same SOME/IP fields the car's own menu

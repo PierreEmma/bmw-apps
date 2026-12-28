@@ -176,8 +176,9 @@ assert.strictEqual(sev2.length, 1);
 assert.strictEqual(sev2[0].milestone.at, 2500);
 assert.strictEqual(sev2[0].slot.win, true);
 assert.ok(sev2[0].slot.discountYen >= 250);
-assert.strictEqual(sev2[0].slot.totalDiscountYen,
-  100 + sev2[0].slot.discountYen, 'winnings accumulate');
+assert.ok(sev2[0].slot.totalDiscountYen
+  > 100 + sev2[0].slot.discountYen,
+  'winnings accumulate (1500/2000 marks spun too)');
 assert.strictEqual(st.view(stEnd).slotDiscountYen,
   sev2[0].slot.totalDiscountYen);
 /* Vacant resets the discount. */
@@ -204,5 +205,130 @@ ot.pressBottom(5);
 var oev = ot.poll(noon).filter(function (e) { return e.type === 'milestone'; });
 assert.strictEqual(oev[0].slot, null);
 assert.strictEqual(ot.view(noon).fares.tokyo, 1000);
+
+/* Slot every 500 yen: plain marks spin without a cut-in, and a
+ * discount dip never re-fires a mark. */
+var ft = logic.createTrip({ random: seqRandom([0.1, 0.9, 0.1, 0.3, 0.5]) });
+ft.setSlotEnabled(true);
+ft.press('jissha', noon);
+ft.poll(noon); // baseline 500
+ft.pressBottom(5); // pickup -> 1000: cut-in + spin, win -100
+var fev = ft.poll(noon);
+assert.strictEqual(fev.filter(function (e) {
+  return e.type === 'milestone';
+}).length, 1);
+assert.strictEqual(ft.view(noon).fares.tokyo, 900);
+assert.strictEqual(ft.view(noon).nextSlotMark, 1500);
+ft.pressBottom(3); // reservation -> 1400, no mark crossed
+assert.strictEqual(ft.poll(noon).filter(function (e) {
+  return e.type === 'slot' || e.type === 'milestone';
+}).length, 0);
+var ftEnd = drive(ft, noon, [[40, 100]]); // past 1 km: shown fare 1500
+var fev2 = ft.poll(ftEnd).filter(function (e) { return e.type === 'slot'; });
+assert.strictEqual(fev2.length, 1, 'plain 1500 mark spins');
+assert.strictEqual(fev2[0].at, 1500);
+assert.strictEqual(fev2[0].slot.win, false);
+assert.strictEqual(fev2[0].slot.revival, null, 'no revival off 2500 marks');
+assert.strictEqual(ft.view(ftEnd).slotWins, 1);
+assert.strictEqual(ft.view(ftEnd).slotSpins, 2);
+
+/* Revival chance: a losing 2,500-yen spin spins again, once. */
+var rt2 = logic.createTrip({
+  random: seqRandom([0.9, 0.1, 0.3, 0.5,   // 1000 lose
+    0.9, 0.1, 0.3, 0.5,                     // 1500 lose
+    0.9, 0.1, 0.3, 0.5,                     // 2000 lose
+    0.9, 0.1, 0.1, 0.5,                     // 2500 lose (reach)
+    0.1])                                    // revival win
+});
+rt2.setSlotEnabled(true);
+rt2.press('jissha', noon);
+rt2.poll(noon);
+var rtEnd = drive(rt2, noon, [[40, 560]]); // well past 2500
+var rev = rt2.poll(rtEnd);
+var slotEvs = rev.filter(function (e) {
+  return e.type === 'slot' || e.type === 'milestone';
+});
+assert.deepStrictEqual(slotEvs.map(function (e) {
+  return e.type === 'milestone' ? e.milestone.at : e.at;
+}), [1000, 1500, 2000, 2500], 'marks in order');
+var last = slotEvs[slotEvs.length - 1];
+assert.strictEqual(last.slot.win, false);
+assert.ok(last.slot.revival, 'revival spin attached');
+assert.strictEqual(last.slot.revival.win, true);
+assert.strictEqual(last.slot.finalWin, true);
+assert.ok(last.slot.revival.discountYen >= 250);
+assert.strictEqual(rt2.view(rtEnd).slotWins, 1);
+assert.strictEqual(rt2.view(rtEnd).slotSpins, 5, '4 marks + 1 revival');
+/* No second revival: the next poll is quiet. */
+assert.deepStrictEqual(rt2.poll(rtEnd), []);
+
+/* Revival loss: both spins lose, no discount. */
+var rl = logic.createTrip({
+  random: seqRandom([0.9, 0.1, 0.3, 0.5, 0.9, 0.1, 0.3, 0.5,
+    0.9, 0.1, 0.3, 0.5, 0.9, 0.1, 0.3, 0.5, 0.9, 0.1, 0.3, 0.5])
+});
+rl.setSlotEnabled(true);
+rl.press('jissha', noon);
+rl.poll(noon);
+var rlEnd = drive(rl, noon, [[40, 560]]);
+var rlEvs = rl.poll(rlEnd).filter(function (e) {
+  return e.type === 'milestone' && e.milestone.at === 2500;
+});
+assert.strictEqual(rlEvs[0].slot.revival.win, false);
+assert.strictEqual(rlEvs[0].slot.finalWin, false);
+assert.strictEqual(rl.view(rlEnd).slotDiscountYen, 0);
+
+/* Discount cap: always winning cannot bank past 30% of the fare. */
+var ct = logic.createTrip({ random: function () { return 0.1; } });
+ct.setSlotEnabled(true);
+ct.press('jissha', noon);
+ct.poll(noon);
+var ctEnd = drive(ct, noon, [[40, 1800]]); // 20 km
+ct.poll(ctEnd);
+var cv2 = ct.view(ctEnd);
+var beforeSlot = cv2.fares.tokyo + cv2.slotDiscountYen;
+assert.ok(cv2.slotDiscountYen <= Math.floor(beforeSlot * 0.30 / 10) * 10,
+  'capped at 30%: ' + cv2.slotDiscountYen + ' of ' + beforeSlot);
+assert.ok(cv2.slotDiscountYen > beforeSlot * 0.2,
+  'but wins still bank a lot: ' + cv2.slotDiscountYen);
+assert.ok(cv2.slotWins >= 10, 'many wins: ' + cv2.slotWins);
+
+/* Settlement result: frozen at pay, full breakdown, vacant clears. */
+var pt2 = logic.createTrip({ random: seqRandom([0.1]) });
+pt2.setSlotEnabled(true);
+pt2.press('jissha', noon);
+pt2.poll(noon);
+pt2.pressBottom(5); // pickup, crosses 1000, win -100
+pt2.poll(noon);
+var ptEnd = drive(pt2, noon, [[40, 270]]); // 3 km
+pt2.poll(ptEnd);
+pt2.press('shiharai', ptEnd);
+var res = pt2.view(ptEnd + 3600000).result;
+assert.ok(res, 'result while paying');
+assert.ok(Math.abs(res.distanceMeters - 3000) < 2);
+assert.strictEqual(Math.round(res.elapsedSeconds), 270,
+  'elapsed frozen at pay');
+assert.strictEqual(res.geisha, true);
+assert.strictEqual(res.yoyaku, false);
+assert.strictEqual(res.shogai, false);
+assert.ok(res.slotWins >= 1);
+assert.strictEqual(res.finalYen,
+  res.fareBeforeSlotYen - res.slotDiscountYen);
+assert.ok(res.converted.EUR > 0 && res.converted.USD > 0);
+assert.strictEqual(pt2.view(ptEnd).elapsedSeconds, 270);
+pt2.press('kuusha', ptEnd);
+assert.strictEqual(pt2.view(ptEnd).result, null);
+assert.strictEqual(pt2.view(ptEnd).slotWins, 0, 'wins reset');
+
+/* Two gauges in the view. */
+var gt = logic.createTrip({});
+gt.press('jissha', noon);
+var gtEnd = drive(gt, noon, [[36, 50], [0, 42]]);
+var gv = gt.view(gtEnd);
+assert.ok(Math.abs(gv.distanceProgress - 0.5) < 0.02);
+assert.ok(Math.abs(gv.timeProgress - 42 / 85) < 0.02);
+assert.strictEqual(gv.timeAccumulating, true);
+gt.press('kousoku', gtEnd);
+assert.strictEqual(gt.view(gtEnd).highway, true);
 
 console.log('all logic tests passed');

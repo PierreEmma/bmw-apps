@@ -85,13 +85,20 @@ function clipForMilestone(atYen, level) {
 }
 /* Slot clips: the spin/reach clip carries the tick loop and the
  * reel-stop thuds in sync with the reels; win/lose land on the
- * reveal. kind: 'spin' | 'reach' | 'win' | 'lose'. */
+ * reveal. kind: 'spin' | 'reach' | 'win' | 'lose' | 'revival'
+ * (the revival-chance riser between a losing 2,500-yen spin and
+ * its second spin). */
 var SLOT_CLIP = { spin: 'slotspin', reach: 'slotreach',
-  win: 'slotwin', lose: 'slotlose' };
+  win: 'slotwin', lose: 'slotlose', revival: 'revival' };
 function clipForSlot(kind, level) {
   if (level !== 'soft' && level !== 'on') return null;
   var base = SLOT_CLIP[kind];
   return base ? base + '_' + level : null;
+}
+/* Settlement fanfare when the pay button is pressed. */
+function clipForPay(level) {
+  if (level !== 'soft' && level !== 'on') return null;
+  return 'payfare_' + level;
 }
 
 function createSound(signals, log, opts) {
@@ -320,6 +327,11 @@ function createSound(signals, log, opts) {
       var key = clipForSlot(kind, level);
       if (key) start(key, true, true);
     },
+    /* Settlement fanfare: queued like a cut-in, never dropped. */
+    pay: function (level) {
+      var key = clipForPay(level);
+      if (key) start(key, true, true);
+    },
     /* Mode or setting switched off: stop the player and remove
      * only the connection this app made. */
     stop: function () {
@@ -356,5 +368,6 @@ module.exports = {
   CHANNELS: CHANNELS,
   clipForFareUp: clipForFareUp,
   clipForMilestone: clipForMilestone,
-  clipForSlot: clipForSlot
+  clipForSlot: clipForSlot,
+  clipForPay: clipForPay
 };

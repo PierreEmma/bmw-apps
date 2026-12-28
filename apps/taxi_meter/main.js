@@ -108,37 +108,75 @@ mgu.run({
       if (on) { ambient.setCycling(false); sound.stop(); mix.stop(); }
     });
     function cutinBandMs(c) {
-      return c.slot ? slotMod.bandMs(c.slot.reels) : 1600;
+      if (!c.slot) return 1600;
+      return slotMod.bandMsWithRevival(c.slot.reels,
+        c.slot.revival ? c.slot.revival.reels : null);
     }
+    function later(ms, fn) {
+      var t = setTimeout(fn, ms);
+      if (t.unref) t.unref();
+    }
+    /* One band: a cut-in milestone (big, with words) or a plain
+     * 500-yen slot mark (smaller). The slot spin/reach clip
+     * carries the tick loop and reel-stop thuds in sync; win/lose
+     * lands on the reveal. A losing 2,500-yen spin gets the
+     * revival banner, its riser, a second spin and its result. */
     function startCutin(e, nowMs) {
-      cutin = { milestone: e.milestone, slot: e.slot, startedAtMs: nowMs };
+      var milestone = e.type === 'milestone' ? e.milestone : null;
+      cutin = {
+        milestone: milestone,
+        at: milestone ? milestone.at : e.at,
+        slot: e.slot, startedAtMs: nowMs
+      };
       if (!dopa()) return;
-      ambient.flash(e.milestone.slot);
+      ambient.flash(milestone ? milestone.slot : 9);
       if (!e.slot) {
-        sound.cutin(e.milestone.at, soundLevel());
+        sound.cutin(milestone.at, soundLevel());
         return;
       }
-      /* Slot spin: the spin/reach clip carries the tick loop and
-       * reel-stop thuds in sync; win/lose lands on the reveal. */
-      sound.slot(slotMod.isReach(e.slot.reels) ? 'reach' : 'spin',
+      var slot = e.slot;
+      sound.slot(slotMod.isReach(slot.reels) ? 'reach' : 'spin',
         soundLevel());
-      var reveal = setTimeout(function () {
+      if (!slot.revival) {
+        later(slotMod.revealMs(slot.reels), function () {
+          if (!dopa()) return;
+          if (slot.win) {
+            winFlashAtMs = Date.now();
+            ambient.flash(5);
+            sound.slot('win', soundLevel());
+          } else {
+            sound.slot('lose', soundLevel());
+          }
+        });
+        return;
+      }
+      var timing = slotMod.revivalTiming(slot.reels, slot.revival.reels);
+      later(timing.bannerAt, function () {
         if (!dopa()) return;
-        if (e.slot.win) {
+        ambient.flash(1);
+        sound.slot('revival', soundLevel());
+      });
+      later(timing.spinAt, function () {
+        if (!dopa()) return;
+        sound.slot(slotMod.isReach(slot.revival.reels) ? 'reach' : 'spin',
+          soundLevel());
+      });
+      later(timing.revealAt, function () {
+        if (!dopa()) return;
+        if (slot.revival.win) {
           winFlashAtMs = Date.now();
           ambient.flash(5);
           sound.slot('win', soundLevel());
         } else {
           sound.slot('lose', soundLevel());
         }
-      }, slotMod.revealMs(e.slot.reels));
-      if (reveal.unref) reveal.unref();
+      });
     }
     function handleEvents(events, nowMs) {
       events.forEach(function (e) {
-        if (e.type === 'milestone') {
-          /* A milestone crossed while a cut-in is still spinning
-           * queues behind it instead of stomping the reels. */
+        if (e.type === 'milestone' || e.type === 'slot') {
+          /* A band crossed while another is still spinning queues
+           * behind it instead of stomping the reels. */
           if (cutin && nowMs - cutin.startedAtMs < cutinBandMs(cutin)) {
             cutinQueue.push(e);
           } else {
@@ -147,12 +185,12 @@ mgu.run({
         }
         if (e.type === 'fareUp' && dopa()) {
           fareFlashAt = { combo: e.combo, atMs: nowMs };
-          // A milestone in the same poll gets the fanfare instead
-          // of the coin, so the two never stack.
-          var milestone = events.some(function (x) {
-            return x.type === 'milestone';
+          // A band in the same poll gets its own sound instead of
+          // the coin, so the two never stack.
+          var band = events.some(function (x) {
+            return x.type === 'milestone' || x.type === 'slot';
           });
-          if (!milestone) sound.fareUp(e.combo, soundLevel());
+          if (!band) sound.fareUp(e.combo, soundLevel());
         }
       });
     }
@@ -200,7 +238,25 @@ mgu.run({
     function cycle(dir) {
       setCity(trip.cycleCity(dir));
     }
-    ui.onClick('BTN_ACTION', function () { trip.pressMain(Date.now()); pollEvents(Date.now()); render(); });
+    /* Press a meter button; entering pay plays the settlement
+     * fanfare (dopamine mode; the sound setting still applies). */
+    function pressMeter(action) {
+      var before = trip.trip.mode;
+      if (action === 'main') trip.pressMain(Date.now());
+      else trip.press(action, Date.now());
+      if (before !== 'shiharai' && trip.trip.mode === 'shiharai') {
+        cutin = null;
+        cutinQueue = [];
+        if (dopa()) {
+          winFlashAtMs = Date.now();
+          ambient.flash(5);
+          sound.pay(soundLevel());
+        }
+      }
+      pollEvents(Date.now());
+      render();
+    }
+    ui.onClick('BTN_ACTION', function () { pressMeter('main'); });
     ui.onClick('BTN_PAGE', function () { cycle(1); });
     ui.onClick('BTN_PREV', function () { cycle(-1); });
     if (ctx.hideButton) {
@@ -258,16 +314,161 @@ mgu.run({
         /* combo / level / next cut-in, right of the city tabs */
         var comboText = view.combo + 'コンボ Lv.' + view.level;
         drawLabel(cv, comboText, 26, 680, 132, '#ffee00', null);
-        if (view.nextMilestone && view.fares) {
-          var rest = view.nextMilestone.at - view.fares.tokyo;
-          drawLabel(cv, '次' + logic.fmtYen(view.nextMilestone.at) + '円 残り'
-            + logic.fmtYen(rest) + '円', 24, 975, 132, COL.white, null);
+        if (view.fares) {
+          var rest = view.nextSlotMark - view.fares.tokyo;
+          drawLabel(cv, '次スロット' + logic.fmtYen(view.nextSlotMark)
+            + '円 残り' + logic.fmtYen(rest) + '円',
+            24, 975, 132, COL.white, null);
         }
       }
       if (view.demo && !dopa()) {
         cv.text('DEMO', 1120, 140, 26, COL.gold,
           { align: 'right', font: 'bold', literal: true });
       }
+    }
+
+    /* Slanted band for cut-ins and plain 500-yen slot marks.
+     * Cut-ins get the full-height band with their words; plain
+     * marks a smaller purple band. A losing 2,500-yen spin shows
+     * the revival banner, then spins the reels again. */
+    function drawBand(cv, nowMs) {
+      var age = nowMs - cutin.startedAtMs;
+      var bandMs = cutinBandMs(cutin);
+      if (age > bandMs) { cutin = null; return; }
+      var m = cutin.milestone;
+      var slot = cutin.slot;
+      var bg = m ? m.bg : '#4a0072';
+      var bg2 = m ? m.bg2 : '#ff00c8';
+      var slide = age < 250 ? (age / 250 - 1) * W
+        : age > bandMs - 250 ? (age - (bandMs - 250)) / 250 * W : 0;
+      var cy = H / 2, bh2 = m ? 110 : 88, skew = 90;
+      var timing = slot && slot.revival
+        ? slotMod.revivalTiming(slot.reels, slot.revival.reels) : null;
+      var inRevival = !!(timing && age >= timing.bannerAt);
+      var inBanner = !!(timing && age >= timing.bannerAt
+        && age < timing.spinAt);
+      /* Which spin is on the reels, and its stop times (absolute).
+       * During the revival banner the first (losing) result stays
+       * up; the second spin takes over when it starts. */
+      var second = inRevival && !inBanner;
+      var reels = second ? slot.revival.reels : slot && slot.reels;
+      var stops = !slot ? null
+        : second ? timing.stops : slotMod.reelStopMs(slot.reels);
+      var revealAt = !slot ? 0
+        : second ? timing.revealAt : slotMod.revealMs(slot.reels);
+      var spinAge = second ? age - timing.spinAt : age;
+      var reach = !!(slot && !inBanner && slotMod.isReach(reels)
+        && age >= stops[1] && age < stops[2]);
+      var bandBg = inBanner
+        ? (Math.floor(age / 140) % 2 ? '#c0392b' : '#7c00ff')
+        : reach
+          ? (Math.floor(age / 180) % 2 ? '#c0392b' : '#b8860b') : bg;
+      cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
+        [slide + W + skew, cy - bh2], [slide, cy - bh2]], bandBg);
+      cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
+        [slide + W + 14, cy + bh2 - 14], [slide - skew + 14, cy + bh2 - 14]], bg2);
+      cv.quad([[slide + 14, cy - bh2 + 14], [slide + W + skew - 14, cy - bh2 + 14],
+        [slide + W + skew, cy - bh2], [slide, cy - bh2]], bg2);
+      var amount = logic.fmtYen(cutin.at) + '円';
+      if (!slot) {
+        var words = (m.latin || '') + m.text;
+        drawLabel(cv, amount, 64, W / 2 + slide, cy - 42, '#ffffff', bg);
+        if (/[\u3000-\u9fff]/.test(words) && m.latin) {
+          cv.text(m.latin, W / 2 + slide - 10, cy + 74, 56, '#ffee00',
+            { align: 'right', font: 'bold', literal: true });
+          drawLabel(cv, m.text, 52, W / 2 + slide + 130, cy + 52, '#ffee00', bg);
+        } else {
+          drawLabel(cv, words, 64, W / 2 + slide, cy + 52, '#ffee00', bg);
+        }
+        return;
+      }
+      drawLabel(cv, amount, m ? 52 : 44, W / 2 + slide,
+        cy - (m ? 76 : 60), '#ffffff', bg);
+      var finalWin = second ? slot.revival.win : slot.win;
+      var discount = second ? slot.revival.discountYen : slot.discountYen;
+      for (var ri = 0; ri < 3; ri++) {
+        var rx = W / 2 + slide + (ri - 1) * 104 - 44;
+        var stopped = inBanner || age >= stops[ri];
+        var crawling = reach && ri === 2;
+        var face = stopped ? reels[ri]
+          : slotMod.spinningFace(spinAge, ri, crawling);
+        var jitter = stopped ? 0
+          : Math.round(Math.sin(spinAge / (crawling ? 90 : 28) + ri * 2)
+            * (crawling ? 9 : 5));
+        cv.roundRect(rx, cy - 42 + jitter, 88, 84, 10, '#ffffff');
+        cv.strokeRoundRect(rx, cy - 42 + jitter, 88, 84, 10,
+          crawling ? 8 : 5,
+          crawling || (stopped && finalWin && age >= revealAt)
+            ? '#ffd700' : '#111111');
+        cv.text(face, rx + 44, cy + 24 + jitter, 64,
+          face === '7' ? '#c0392b' : '#112233',
+          { align: 'center', font: 'num', literal: true });
+      }
+      var labelY = cy + (m ? 80 : 68);
+      if (inBanner) {
+        drawLabel(cv, '復活チャンス!!', 56, W / 2 + slide, labelY,
+          Math.floor(age / 140) % 2 ? '#ffee00' : '#ffffff', bandBg);
+      } else if (reach) {
+        drawLabel(cv, 'リーチ!!', 52, W / 2 + slide, labelY,
+          Math.floor(age / 180) % 2 ? '#ffee00' : '#ffffff', bandBg);
+      } else if (age < revealAt) {
+        if (m && m.latin) {
+          cv.text(m.latin, W / 2 + slide - 8, labelY + 14, 42, '#ffee00',
+            { align: 'right', font: 'bold', literal: true });
+          drawLabel(cv, m.text, 40, W / 2 + slide + 100, labelY, '#ffee00', bg);
+        } else if (m) {
+          drawLabel(cv, m.text, 40, W / 2 + slide, labelY, '#ffee00', bg);
+        } else {
+          drawLabel(cv, inRevival ? '復活チャンス!!' : 'スロット!!',
+            40, W / 2 + slide, labelY, '#ffee00', bg);
+        }
+      } else if (finalWin) {
+        drawLabel(cv, '大当たり!! -' + logic.fmtYen(discount) + '円',
+          46, W / 2 + slide, labelY, '#ffd700', bg);
+      } else {
+        drawLabel(cv, '残念…', 40, W / 2 + slide, labelY, '#ffffff', bg);
+      }
+    }
+
+    /* Settlement result panel over the fare window, held while
+     * the mode is pay; vacant clears it. Dopamine gets the gold
+     * frame, Yazaki a plain dark panel. */
+    function drawResult(cv, view, nowMs) {
+      var r = view.result;
+      var dp = dopa();
+      var x = 48, y = 164, w = 1084, h = 308;
+      cv.roundRect(x, y, w, h, 10, dp ? '#12002b' : '#0d2c52');
+      cv.strokeRoundRect(x, y, w, h, 10, dp ? 6 : 3,
+        dp ? hueColor(nowMs / 10, 0.6) : COL.creamEdge);
+      drawLabel(cv, '精算リザルト', 44, x + w / 2, y + 42,
+        dp ? '#ffd700' : COL.white, null);
+      var rows = [
+        ['走行距離', (r.distanceMeters / 1000).toFixed(2) + ' km'],
+        ['乗車時間', logic.fmtClock(r.elapsedSeconds)],
+        ['運賃', logic.fmtYen(r.fareBeforeSlotYen) + '円'],
+        ['迎車', r.geisha ? '+' + logic.fmtYen(r.pickupYen) + '円' : '-'],
+        ['予約', r.yoyaku ? '+' + logic.fmtYen(r.pickupYen) + '円' : '-'],
+        ['障割', r.shogai ? '-10%' : '-'],
+        ['スロット当選', r.slotWins + '回  -'
+          + logic.fmtYen(r.slotDiscountYen) + '円']
+      ];
+      rows.forEach(function (row, i) {
+        var col = i % 2, line = Math.floor(i / 2);
+        var rx = x + 70 + col * 540, ry = y + 88 + line * 40;
+        drawLabel(cv, row[0], 30, rx + 90, ry, COL.dim, null);
+        drawLabel(cv, row[1], 32, rx + 330, ry, COL.white, null);
+      });
+      drawLabel(cv, '最終支払額', 40, x + 240, y + h - 44,
+        dp ? '#ffd700' : COL.cream, null);
+      cv.text(logic.fmtYen(r.finalYen), x + 760, y + h - 22, 84,
+        dp ? '#ffee00' : COL.white,
+        { align: 'right', font: 'num', literal: true });
+      drawLabel(cv, '円', 44, x + 812, y + h - 44,
+        dp ? '#ffee00' : COL.white, null);
+      cv.text('€' + r.converted.EUR.toFixed(2)
+        + '  $' + r.converted.USD.toFixed(2),
+        x + w - 40, y + h - 30, 30, COL.gold,
+        { align: 'right', font: 'bold', literal: true });
     }
 
     function draw(cv, nowMs) {
@@ -303,18 +504,43 @@ mgu.run({
       else cv.text(modeText, 143, 84, 32, COL.white,
         { align: 'center', font: 'bold', literal: true });
 
-      cv.roundRect(262, 62, 560, 20, 10, '#22262d');
-      var pw = Math.max(0, Math.min(1, view.progress)) * 560;
-      if (pw > 4 && !dp) cv.roundRect(262, 62, pw, 20, 10, COL.green);
-      if (pw > 4 && dp) {
-        /* striped fever bar */
-        var seg = 28;
-        for (var sx2 = 0; sx2 < pw; sx2 += seg) {
-          cv.fillRect(262 + sx2, 62, Math.min(seg - 3, pw - sx2), 20,
-            hueColor(nowMs / 6 + sx2, 0.55));
+      /* Two separate gauges: distance to the next 232 m step
+       * (top) and low-speed time to the next 85 s step (bottom).
+       * The time gauge greys out while the highway switch stops
+       * it charging, and dims while driving too fast to fill. */
+      var gaugeRows = [
+        { label: '距離', frac: view.distanceProgress, active: true,
+          note: Math.round(view.distanceRemainingMeters) + 'm' },
+        { label: view.highway ? '高速中' : '時間',
+          frac: view.timeProgress,
+          active: !view.highway && view.timeAccumulating,
+          stopped: view.highway,
+          note: view.highway ? 'OFF'
+            : Math.ceil(view.timeRemainingSeconds) + 's' }
+      ];
+      gaugeRows.forEach(function (g, gi) {
+        var gy = 46 + gi * 28, gh = 18, gx = 340, gw = 482;
+        drawLabel(cv, g.label, 24, 298, gy + gh / 2,
+          g.stopped ? COL.dim : COL.cream, null);
+        cv.roundRect(gx, gy, gw, gh, 9, '#22262d');
+        var pw = Math.max(0, Math.min(1, g.frac)) * gw;
+        if (pw > 4 && dp && g.active) {
+          /* striped fever bar */
+          var seg = 28;
+          for (var sx2 = 0; sx2 < pw; sx2 += seg) {
+            cv.fillRect(gx + sx2, gy, Math.min(seg - 3, pw - sx2), gh,
+              hueColor(nowMs / 6 + sx2 + gi * 90, 0.55));
+          }
+        } else if (pw > 4) {
+          cv.roundRect(gx, gy, pw, gh, 9,
+            g.stopped ? '#4a5058' : g.active ? COL.green : '#2e7d52');
         }
-        cv.strokeRoundRect(262, 62, 560, 20, 10, 3, COL.white);
-      }
+        cv.strokeRoundRect(gx, gy, gw, gh, 9, dp ? 3 : 1,
+          dp ? COL.white : COL.bodyEdge);
+        cv.text(g.note, gx + gw - 10, gy + 14, 18,
+          g.stopped ? COL.dim : COL.white,
+          { align: 'right', font: 'bold', literal: true });
+      });
 
       var statusBg = dp
         ? (view.mode === 'kuusha' ? '#ff004c'
@@ -460,7 +686,7 @@ mgu.run({
           sideBg[i],
           (action === 'kousoku' && view.highway)
             || (action === view.mode),
-          function () { trip.press(action, Date.now()); pollEvents(Date.now()); render(); },
+          function () { pressMeter(action); },
           'side-' + action);
       });
 
@@ -474,7 +700,7 @@ mgu.run({
           : null;
         if (cutin) {
           var cf = flashMod.cutinFlash(nowMs - cutin.startedAtMs, strength,
-            cutin.milestone.bg2 || cutin.milestone.bg);
+            cutin.milestone ? (cutin.milestone.bg2 || cutin.milestone.bg) : '#ff00c8');
           if (cf && (!fl || cf.alpha > fl.alpha)) fl = cf;
         }
         if (winFlashAtMs) {
@@ -488,86 +714,12 @@ mgu.run({
         }
       }
 
-      /* milestone cut-in: a slanted band across the whole face */
-      if (dp && cutin) {
-        var age = nowMs - cutin.startedAtMs;
-        var cutinMs = cutinBandMs(cutin);
-        if (age > cutinMs) cutin = null;
-        else {
-          var m = cutin.milestone;
-          var slide = age < 250 ? (age / 250 - 1) * W
-            : age > cutinMs - 250 ? (age - (cutinMs - 250)) / 250 * W : 0;
-          var cy = H / 2, bh2 = 110, skew = 90;
-          /* Reach: two 7s down, last reel crawling - the band
-           * strobes red/gold while it is milked. */
-          var reach = !!(cutin.slot &&
-            slotMod.reachActive(cutin.slot.reels, age));
-          var bandBg = reach
-            ? (Math.floor(age / 180) % 2 ? '#c0392b' : '#b8860b') : m.bg;
-          cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
-            [slide + W + skew, cy - bh2], [slide, cy - bh2]], bandBg);
-          cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
-            [slide + W + 14, cy + bh2 - 14], [slide - skew + 14, cy + bh2 - 14]], m.bg2);
-          cv.quad([[slide + 14, cy - bh2 + 14], [slide + W + skew - 14, cy - bh2 + 14],
-            [slide + W + skew, cy - bh2], [slide, cy - bh2]], m.bg2);
-          var amount = logic.fmtYen(m.at) + '円';
-          var words = (m.latin || '') + m.text;
-          if (!cutin.slot) {
-            drawLabel(cv, amount, 64, W / 2 + slide, cy - 42, '#ffffff', m.bg);
-            if (/[\u3000-\u9fff]/.test(words) && m.latin) {
-              /* latin + Japanese: draw the two runs side by side */
-              cv.text(m.latin, W / 2 + slide - 10, cy + 74, 56, '#ffee00',
-                { align: 'right', font: 'bold', literal: true });
-              drawLabel(cv, m.text, 52, W / 2 + slide + 130, cy + 52, '#ffee00', m.bg);
-            } else {
-              drawLabel(cv, words, 64, W / 2 + slide, cy + 52, '#ffee00', m.bg);
-            }
-          } else {
-            /* Slot cut-in: amount on top, three reels in the middle,
-             * the milestone words while they spin, then the result. */
-            drawLabel(cv, amount, 52, W / 2 + slide, cy - 76, '#ffffff', m.bg);
-            var slot = cutin.slot;
-            var stops = slotMod.reelStopMs(slot.reels);
-            for (var ri = 0; ri < 3; ri++) {
-              var rx = W / 2 + slide + (ri - 1) * 104 - 44;
-              var stopped = age >= stops[ri];
-              var crawling = reach && ri === 2;
-              var face = stopped ? slot.reels[ri]
-                : slotMod.spinningFace(age, ri, crawling);
-              var jitter = stopped ? 0
-                : Math.round(Math.sin(age / (crawling ? 90 : 28) + ri * 2)
-                  * (crawling ? 9 : 5));
-              cv.roundRect(rx, cy - 42 + jitter, 88, 84, 10, '#ffffff');
-              cv.strokeRoundRect(rx, cy - 42 + jitter, 88, 84, 10,
-                crawling ? 8 : 5,
-                crawling || (stopped && slot.win) ? '#ffd700' : '#111111');
-              if (face === '円') {
-                drawLabel(cv, face, 52, rx + 44, cy + jitter, '#c0392b', '#ffffff');
-              } else {
-                cv.text(face, rx + 44, cy + 24 + jitter, 64,
-                  face === '7' ? '#c0392b' : '#112233',
-                  { align: 'center', font: 'num', literal: true });
-              }
-            }
-            if (reach) {
-              drawLabel(cv, 'リーチ!!', 52, W / 2 + slide, cy + 80,
-                Math.floor(age / 180) % 2 ? '#ffee00' : '#ffffff', bandBg);
-            } else if (age < slotMod.revealMs(slot.reels)) {
-              if (m.latin) {
-                cv.text(m.latin, W / 2 + slide - 8, cy + 94, 42, '#ffee00',
-                  { align: 'right', font: 'bold', literal: true });
-                drawLabel(cv, m.text, 40, W / 2 + slide + 100, cy + 80, '#ffee00', m.bg);
-              } else {
-                drawLabel(cv, words, 40, W / 2 + slide, cy + 80, '#ffee00', m.bg);
-              }
-            } else if (slot.win) {
-              drawLabel(cv, '大当たり!! -' + logic.fmtYen(slot.discountYen) + '円',
-                46, W / 2 + slide, cy + 80, '#ffd700', m.bg);
-            } else {
-              drawLabel(cv, '残念…', 40, W / 2 + slide, cy + 80, '#ffffff', m.bg);
-            }
-          }
-        }
+      /* cut-in / slot band: a slanted band across the whole face */
+      if (dp && cutin) drawBand(cv, nowMs);
+
+      /* settlement result, held until vacant is pressed */
+      if (view.mode === 'shiharai' && view.result) {
+        drawResult(cv, view, nowMs);
       }
     }
 

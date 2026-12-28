@@ -66,4 +66,28 @@ for (var t2 = 2000; t2 < 3400; t2 += 30) {
 assert.ok(slowChanges < fastChanges / 2,
   'reach crawl is slow: ' + slowChanges + ' vs ' + fastChanges);
 
+/* Reel faces are digits only - no yen sign in the windows. */
+slot.SYMBOLS.forEach(function (s) {
+  assert.ok(/^[0-9]$/.test(s), 'digit face ' + s);
+});
+assert.strictEqual(slot.SYMBOLS.indexOf('円'), -1);
+for (var t3 = 0; t3 < 2000; t3 += 37) {
+  assert.ok(/^[0-9]$/.test(slot.spinningFace(t3, 1)));
+}
+
+/* Revival timing: banner after the first reveal, second spin
+ * stops faster, result holds as usual. */
+var rt = slot.revivalTiming(['3', '5', '9'], ['7', '7', '7']);
+assert.strictEqual(rt.bannerAt, 3000);
+assert.strictEqual(rt.spinAt, 3900);
+assert.deepStrictEqual(rt.stops, [4600, 5100, 6100],
+  'reach on the revival spin holds the last reel');
+assert.strictEqual(rt.revealAt, 6100);
+assert.strictEqual(rt.bandMs, 6900);
+assert.strictEqual(slot.bandMsWithRevival(['3', '5', '9'], ['3', '5', '9']),
+  3900 + 1800 + 800);
+assert.strictEqual(slot.bandMsWithRevival(['3', '5', '9'], null), 3800);
+var rt2 = slot.revivalTiming(['7', '7', '3'], ['3', '5', '9']);
+assert.strictEqual(rt2.bannerAt, 3400, 'reach first spin reveals later');
+
 console.log('all slot tests passed');

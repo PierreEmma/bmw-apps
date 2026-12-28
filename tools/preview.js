@@ -12,8 +12,12 @@
  *     preview/taxi-cutin.png              dopamine style, 2,500 yen cut-in
  *     preview/taxi-flash.png              dopamine style, cut-in screen flash
  *     preview/taxi-slot-reach.png         slot reach, last reel crawling
- *     preview/taxi-slot-win.png           slot reels stopped on 777 (win)
+ *     preview/taxi-slot-revival.png       revival chance banner at 2,500
+ *     preview/taxi-slot-win.png           revival spin stopped on 777
  *     preview/taxi-slot-discount.png      fare after the slot discount
+ *     preview/taxi-result.png             settlement result (dopamine)
+ *     preview/taxi-result-yazaki.png      settlement result (Yazaki)
+ * The two gauges (distance / low-speed time) show on every frame.
  */
 var Module = require('module'), path = require('path'), fs = require('fs');
 var ROOT = path.join(__dirname, '..');
@@ -111,6 +115,7 @@ function runScenario(style, driveSeconds, frames, randomSeq) {
     if (frame.cityClicks) {
       for (var c = 0; c < frame.cityClicks; c++) clicks.BTN_PAGE();
     }
+    if (frame.payClick) clicks.BTN_ACTION(); // hired -> pay (result)
     if (frame.advanceMs) fakeNow += frame.advanceMs;
     loopFn();
     var cv = new Canvas(1600, 520);
@@ -129,14 +134,22 @@ runScenario('yazaki', 1170, [
 runScenario('dopa', 1170, [{ file: 'taxi-dopa.png' }]);
 var cs = cutinSecond();
 console.log('2500 yen cut-in at demo second', cs);
-/* Lose the 1,000 yen spin (0.9 + three reel faces), win the
- * 2,500 yen spin (0.1 < 1/3), so the cut-in frames show the reels
- * spinning, then stopped on 777, then the discounted fare. */
+/* The slot spins every 500 yen: lose at 1,000 / 1,500 / 2,000,
+ * lose the 2,500 spin on a reach (77x), then win the revival
+ * spin (0.1 < 1/3), so the frames show the reels spinning, the
+ * reach crawl, the revival banner, 777, then the discounted
+ * fare and the settlement result. */
+var lose = [0.9, 0.1, 0.3, 0.5];
 runScenario('dopa', cs, [
   { file: 'taxi-flash.png', advanceMs: 80 },
   { file: 'taxi-cutin.png', advanceMs: 520 },
   { file: 'taxi-slot-reach.png', advanceMs: 2000 },
-  { file: 'taxi-slot-win.png', advanceMs: 900 },
-  { file: 'taxi-slot-discount.png', advanceMs: 900 }
-], [0.9, 0.1, 0.3, 0.5, 0.1]);
+  { file: 'taxi-slot-revival.png', advanceMs: 900 },
+  { file: 'taxi-slot-win.png', advanceMs: 3100 },
+  { file: 'taxi-slot-discount.png', advanceMs: 900 },
+  { file: 'taxi-result.png', payClick: true, advanceMs: 100 }
+], lose.concat(lose, lose, [0.9, 0.1, 0.1, 0.5, 0.1]));
+runScenario('yazaki', 1170, [
+  { file: 'taxi-result-yazaki.png', payClick: true, advanceMs: 100 }
+]);
 Date.now = realNow;

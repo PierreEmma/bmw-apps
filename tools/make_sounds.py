@@ -179,10 +179,45 @@ def slot_lose():
                    (0.56, 0.55, "A4", 0.5, 3.5)], 1.1)
 
 
+def revival():
+    """Revival-chance riser: a fast climb over a tightening
+    drumroll, landing on a thud as the second spin starts.
+    0.9 s, matching slot.js REVIVAL_BANNER_MS."""
+    events = []
+    for i, note in enumerate(["C6", "E6", "G6", "C7", "E7"]):
+        events.append((i * 0.14, 0.3, note, 0.6, 7.0))
+    t, step, hi = 0.0, 0.11, True
+    while t < 0.85:
+        _tick(events, round(t, 3), hi)
+        hi = not hi
+        t += step
+        step = max(0.045, step * 0.88)
+    _don(events, 0.9, 0.9)
+    return render(events, 1.0)
+
+
+def payfare():
+    """Settlement fanfare: a longer, rounder version of the
+    cut-in arpeggio with a held chord and a coin sparkle."""
+    events = []
+    for i, note in enumerate(["C5", "E5", "G5", "C6", "E6", "G6"]):
+        events.append((i * 0.14, 1.0, note, 0.85, 4.5))
+    for note in ["C6", "E6", "G6", "C7"]:
+        events.append((0.84, 1.5, note, 0.5, 2.4))
+    pings = ["E7", "B6", "G6", "E6"]
+    t, i = 0.9, 0
+    while t < 2.1:
+        events.append((round(t, 3), 0.25, pings[i % len(pings)], 0.28, 14.0))
+        t += 0.09
+        i += 1
+    return render(events, 2.4)
+
+
 CLIPS = [("coin", coin()), ("combo", combo())] + [
     ("cutin%d" % (i + 1), cutin(i)) for i in range(5)
 ] + [("slotspin", slot_spin()), ("slotreach", slot_reach()),
-     ("slotwin", slot_win()), ("slotlose", slot_lose())]
+     ("slotwin", slot_win()), ("slotlose", slot_lose()),
+     ("revival", revival()), ("payfare", payfare())]
 LEVELS = [("soft", 0.16), ("on", 0.45)]  # peak after normalising
 
 
