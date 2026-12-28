@@ -1,5 +1,5 @@
 {
-  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, plus a dopamine mode with fare cut-ins, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present) and cabin ambient-light cycling",
+  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, plus a dopamine mode with fare cut-ins with a slot machine that can discount the fare, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present) and cabin ambient-light cycling",
   "id": "taxi_meter",
   "loggingId": "OA9E",
   "mguHmi": [
@@ -143,6 +143,12 @@
       "type": "choice"
     },
     {
+      "default": true,
+      "key": "slotMachine",
+      "label": "Slot machine on cut-ins (dopamine mode)",
+      "type": "bool"
+    },
+    {
       "default": 173.7,
       "key": "fxEur",
       "label": "Yen per euro (sub-display)",
@@ -283,38 +289,38 @@
       "ambientLightActive": "rs",
       "currentInteriorLightProfile": "rsw"
     },
-    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
-      "_optional": "cabin LED colour slots on cars with ComfortFunctionIuK",
-      "ambientLightInteriorColour": "w",
-      "statusAmbientLightInteriorColour": "rs"
-    },
     "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
       "_instances": [
         "OapGenericOverlay",
         "OapGenericInterrupt"
       ],
-      "_optional": "dopamine-mode coin / cut-in sounds",
       "_methods": [
         "playFile",
         "sendButtonEvent"
-      ]
+      ],
+      "_optional": "dopamine-mode coin / cut-in sounds"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_optional": "cabin LED colour slots on cars with ComfortFunctionIuK",
+      "ambientLightInteriorColour": "w",
+      "statusAmbientLightInteriorColour": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
     },
     "org.genivi.am.commandinterface.CommandControl": {
       "_instances": "1",
-      "_optional": "route the app audio channel to the front speakers",
       "_methods": [
         "getListMainSources",
         "getListMainSinks",
         "getListMainConnections",
         "connect",
         "disconnect"
-      ]
-    },
-    "de.bmw.infotainment.vehicle.Vehicle2": {
-      "statusCarSpeed2": "rs"
+      ],
+      "_optional": "route the app audio channel to the front speakers"
     }
   },
   "title": "Taxi Meter",
   "vendor": "custom",
-  "version": "0.2.3"
+  "version": "0.3.0"
 }

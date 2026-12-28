@@ -11,6 +11,8 @@
  *     preview/taxi-dopa.png               dopamine style
  *     preview/taxi-cutin.png              dopamine style, 2,500 yen cut-in
  *     preview/taxi-flash.png              dopamine style, cut-in screen flash
+ *     preview/taxi-slot-win.png           slot reels stopped on 777 (win)
+ *     preview/taxi-slot-discount.png      fare after the slot discount
  */
 var Module = require('module'), path = require('path'), fs = require('fs');
 var ROOT = path.join(__dirname, '..');
@@ -39,14 +41,14 @@ function cutinSecond() {
   return 600;
 }
 
-function runScenario(style, driveSeconds, frames) {
+function runScenario(style, driveSeconds, frames, randomSeq) {
   fakeNow = new Date(2026, 11, 28, 12, 0, 0).getTime();
   var clicks = {}, intervalCb = null, loopFn = null, lastRec = null;
   var settings = {
     city: 'tokyo', fxEur: 173.7, fxUsd: 161.9, pickupYen: 500,
     demoProfile: true, theme: 'm_tricolour', layout: 'full',
     renderer: 'auto', demo: 'on', meterStyle: style, ambientLed: false,
-    screenFlash: 'on'
+    screenFlash: 'on', slotMachine: true, sound: 'off'
   };
   var ctx = {
     ui: {
@@ -86,9 +88,14 @@ function runScenario(style, driveSeconds, frames) {
   };
   var origSI = global.setInterval;
   global.setInterval = function (cb) { intervalCb = cb; return { unref: function () {} }; };
-  ['main.js', 'logic.js', 'fare.js', 'ambient.js', 'flash.js'].forEach(function (f) {
+  ['main.js', 'logic.js', 'fare.js', 'ambient.js', 'flash.js',
+   'slot.js', 'sound.js', 'mix.js', 'sound_clips.js'].forEach(function (f) {
     delete require.cache[path.join(ROOT, 'apps/taxi_meter', f)];
   });
+  /* Deterministic slot spins: lose by default, or follow the
+   * caller's sequence (win/lose per milestone). */
+  var seq = (randomSeq || []).slice();
+  Math.random = function () { return seq.length ? seq.shift() : 0.9; };
   require(path.join(ROOT, 'apps/taxi_meter/main.js'));
   global.setInterval = origSI;
   Module._load = orig;
@@ -121,8 +128,13 @@ runScenario('yazaki', 1170, [
 runScenario('dopa', 1170, [{ file: 'taxi-dopa.png' }]);
 var cs = cutinSecond();
 console.log('2500 yen cut-in at demo second', cs);
+/* Lose the 1,000 yen spin (0.9 + three reel faces), win the
+ * 2,500 yen spin (0.1 < 1/3), so the cut-in frames show the reels
+ * spinning, then stopped on 777, then the discounted fare. */
 runScenario('dopa', cs, [
   { file: 'taxi-flash.png', advanceMs: 80 },
-  { file: 'taxi-cutin.png', advanceMs: 520 }
-]);
+  { file: 'taxi-cutin.png', advanceMs: 520 },
+  { file: 'taxi-slot-win.png', advanceMs: 900 },
+  { file: 'taxi-slot-discount.png', advanceMs: 900 }
+], [0.9, 0.1, 0.3, 0.5, 0.1]);
 Date.now = realNow;

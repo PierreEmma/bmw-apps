@@ -67,6 +67,20 @@ during CarPlay). The setting can also force CarPlay mix, Overlay,
 or Interrupt (the announcement path, which may duck navigation
 prompts). Siri, calls and navigation prompts are untouched by the
 mix. Yazaki style is silent.
+Since 0.3.0 each cut-in also spins a three-reel slot machine in
+the band (setting **Slot machine on cut-ins (dopamine mode)**,
+default on; the band stays up ~2.3 s while the reels stop one by
+one). One spin in three lands 777 and wins 10% of the displayed
+Tokyo fare at that moment (rounded to 10 yen) off the fare; wins
+accumulate across milestones, apply after fees and the disability
+discount, and reset on vacant. The banked amount shows in the fare
+window as a slot-discount label (yen, whatever city is displayed;
+the euro/dollar conversions of the Tokyo fare already reflect it,
+while the Paris/NYC meters themselves are unchanged). A win that
+pulls the fare back under its milestone does not re-fire that
+cut-in. A win also flashes gold, flashes the cabin LED and plays
+the longest fanfare at the reveal; a loss just shows a commiseration
+line. Yazaki style never spins.
 With **Cabin LED follows dopamine mode** on, the cabin ambient light
 cycles its colour slots while dopamine mode is on and flashes at
 each cut-in, through the same SOME/IP fields the car's own menu

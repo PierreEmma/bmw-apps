@@ -137,4 +137,72 @@ var miles3 = dt.poll(dtEnd3).filter(function (e) { return e.type === 'milestone'
 assert.strictEqual(miles3.length, 1, 'cut-in fires again next trip');
 assert.strictEqual(miles3[0].milestone.at, 1000);
 
+/* Slot machine on cut-ins: win banks 10% off, once per milestone. */
+function seqRandom(values) {
+  var i = 0;
+  return function () { return values[Math.min(i++, values.length - 1)]; };
+}
+var st = logic.createTrip({ random: seqRandom([0.1, 0.1]) });
+st.setSlotEnabled(true);
+st.press('jissha', noon);
+st.poll(noon); // baseline 500
+st.pressBottom(5); // pickup +500 -> 1000, cut-in + spin
+var sev = st.poll(noon).filter(function (e) { return e.type === 'milestone'; });
+assert.strictEqual(sev.length, 1);
+assert.strictEqual(sev[0].slot.win, true);
+assert.deepStrictEqual(sev[0].slot.reels, ['7', '7', '7']);
+assert.strictEqual(sev[0].slot.discountYen, 100, '10% of 1000');
+assert.strictEqual(st.view(noon).fares.tokyo, 900, 'fare after discount');
+assert.strictEqual(st.view(noon).slotDiscountYen, 100);
+assert.strictEqual(st.view(noon).nextMilestone.at, 2500,
+  'next cut-in skips the discounted-under milestone');
+/* Re-crossing 1000 does not re-fire the cut-in or re-spin. */
+st.pressBottom(5); // pickup off -> 400
+st.poll(noon);
+st.pressBottom(5); // pickup on -> 900... meter 500 + 500 - 100
+assert.strictEqual(st.view(noon).fares.tokyo, 900);
+st.pressBottom(3); // reservation +500 -> 1400, crosses 1000 again
+assert.strictEqual(st.poll(noon).filter(function (e) {
+  return e.type === 'milestone';
+}).length, 0, 'no re-fire after discount dip');
+/* Disability discount applies first, slot amount comes off after. */
+st.pressBottom(2); // shogai: (500+500+500)*0.9 - 100 = 1250
+assert.strictEqual(st.view(noon).fares.tokyo, 1250, 'shogai + slot');
+st.pressBottom(2);
+/* Second win accumulates. Drive until the fare crosses 2500. */
+var stEnd = drive(st, noon, [[40, 600]]); // +6.67 km
+var sev2 = st.poll(stEnd).filter(function (e) { return e.type === 'milestone'; });
+assert.strictEqual(sev2.length, 1);
+assert.strictEqual(sev2[0].milestone.at, 2500);
+assert.strictEqual(sev2[0].slot.win, true);
+assert.ok(sev2[0].slot.discountYen >= 250);
+assert.strictEqual(sev2[0].slot.totalDiscountYen,
+  100 + sev2[0].slot.discountYen, 'winnings accumulate');
+assert.strictEqual(st.view(stEnd).slotDiscountYen,
+  sev2[0].slot.totalDiscountYen);
+/* Vacant resets the discount. */
+st.press('kuusha', stEnd);
+assert.strictEqual(st.view(stEnd).slotDiscountYen, 0);
+
+/* Losing spin: no discount, fare untouched. */
+var lt = logic.createTrip({ random: seqRandom([0.9, 0.25, 0.45, 0.85]) });
+lt.setSlotEnabled(true);
+lt.press('jissha', noon);
+lt.poll(noon);
+lt.pressBottom(5); // -> 1000
+var lev = lt.poll(noon).filter(function (e) { return e.type === 'milestone'; });
+assert.strictEqual(lev[0].slot.win, false);
+assert.strictEqual(lev[0].slot.discountYen, 0);
+assert.strictEqual(lt.view(noon).fares.tokyo, 1000);
+assert.strictEqual(lt.view(noon).slotDiscountYen, 0);
+
+/* Slot off (Yazaki / setting): milestone carries no spin. */
+var ot = logic.createTrip({ random: seqRandom([0.1]) });
+ot.press('jissha', noon);
+ot.poll(noon);
+ot.pressBottom(5);
+var oev = ot.poll(noon).filter(function (e) { return e.type === 'milestone'; });
+assert.strictEqual(oev[0].slot, null);
+assert.strictEqual(ot.view(noon).fares.tokyo, 1000);
+
 console.log('all logic tests passed');

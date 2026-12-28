@@ -6,6 +6,7 @@
  * Node 8 compatible.
  */
 var fare = require('./fare');
+var slot = require('./slot');
 
 var CITIES = ['tokyo', 'paris', 'nyc'];
 
@@ -50,7 +51,10 @@ function fmtClock(seconds) {
 }
 
 /*
- * opts: { pickupYen, fxEur, fxUsd }
+ * opts: { pickupYen, fxEur, fxUsd, random, slotWinChance }
+ * The cut-in slot machine is off until setSlotEnabled(true) (main.js
+ * ties it to dopamine mode + its setting); random is injectable so
+ * tests can force wins and losses.
  * mode: 'kuusha' (vacant) -> 'jissha' (hired) -> 'shiharai' (pay) -> kuusha
  */
 function createTrip(opts) {
@@ -61,6 +65,9 @@ function createTrip(opts) {
     USD: opts.fxUsd || fare.DEFAULT_FX.USD
   };
 
+  var random = opts.random || function () { return Math.random(); };
+  var slotEnabled = false;
+  var slotDiscountYen = 0;   // accumulated slot winnings this trip
   var trip = {
     mode: 'kuusha',
     city: 'tokyo',
@@ -97,6 +104,7 @@ function createTrip(opts) {
     trip.lastSpeedKmh = null;
     trip.combo = 0;
     trip.lastFareUpAtMs = 0;
+    slotDiscountYen = 0;
     meters = null;
     prevMeterYen = null;
     prevShownYen = null;
@@ -117,6 +125,7 @@ function createTrip(opts) {
     trip.mode = 'jissha';
     trip.combo = 0;
     trip.lastFareUpAtMs = 0;
+    slotDiscountYen = 0;
     prevMeterYen = null;
     prevShownYen = null;
     shownMilestones = {};
@@ -197,6 +206,9 @@ function createTrip(opts) {
       + (trip.geisha ? pickupYen : 0)
       + (trip.yoyaku ? pickupYen : 0);
     if (trip.shogai) tokyo = Math.round(tokyo * 0.9 / 10) * 10;
+    /* Slot winnings come off last, after fees and the disability
+     * discount, as a fixed yen amount banked at each win. */
+    if (slotDiscountYen > 0) tokyo = Math.max(0, tokyo - slotDiscountYen);
     var paris = s.paris.fareEur
       + (trip.parisResa ? 4.00 : 0)
       + (trip.parisSupp ? 5.50 : 0);
@@ -252,7 +264,23 @@ function createTrip(opts) {
         var m = MILESTONES[i];
         if (prevShownYen < m.at && f.tokyo >= m.at && !shownMilestones[m.at]) {
           shownMilestones[m.at] = true;
-          events.push({ type: 'milestone', milestone: m });
+          var ev = { type: 'milestone', milestone: m, slot: null };
+          if (slotEnabled) {
+            var result = slot.spin(random, opts.slotWinChance);
+            var won = result.win ? slot.discountFor(f.tokyo) : 0;
+            slotDiscountYen += won;
+            ev.slot = {
+              win: result.win, reels: result.reels,
+              discountYen: won, totalDiscountYen: slotDiscountYen
+            };
+            /* The discount may pull the fare back under the
+             * milestone; shownMilestones keeps the cut-in (and the
+             * spin) to once per trip regardless. Refresh the
+             * baseline so the drop is not read as a new crossing
+             * of a lower milestone later. */
+            f = fares(nowMs);
+          }
+          events.push(ev);
         }
       }
     }
@@ -266,7 +294,10 @@ function createTrip(opts) {
     var f = fares(nowMs);
     if (!f) return MILESTONES[0];
     for (var i = 0; i < MILESTONES.length; i++) {
-      if (f.tokyo < MILESTONES[i].at) return MILESTONES[i];
+      /* Skip milestones already shown: a slot discount can pull
+       * the fare back under one, and it will not fire again. */
+      if (!shownMilestones[MILESTONES[i].at]
+        && f.tokyo < MILESTONES[i].at) return MILESTONES[i];
     }
     return null;
   }
@@ -297,6 +328,7 @@ function createTrip(opts) {
         parisResa: trip.parisResa, parisSupp: trip.parisSupp
       },
       combo: trip.combo,
+      slotDiscountYen: slotDiscountYen,
       level: 1 + Math.floor(trip.combo / 5),
       lastFareUpAtMs: trip.lastFareUpAtMs,
       nextMilestone: nextMilestone(nowMs)
@@ -309,6 +341,7 @@ function createTrip(opts) {
     pressMain: pressMain,
     pressBottom: pressBottom,
     cycleCity: cycleCity,
+    setSlotEnabled: function (on) { slotEnabled = !!on; },
     sample: sample,
     poll: poll,
     nextMilestone: nextMilestone,

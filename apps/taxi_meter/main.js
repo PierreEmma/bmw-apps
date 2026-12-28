@@ -21,6 +21,7 @@ var ambientMod = require('./ambient');
 var flashMod = require('./flash');
 var soundMod = require('./sound');
 var mixMod = require('./mix');
+var slotMod = require('./slot');
 
 var W = 1600, H = 520;
 
@@ -76,7 +77,8 @@ mgu.run({
     var lastSpeed = null, lastDemo = false;
 
     /* Dopamine mode: cut-in overlay state and the cabin LED. */
-    var cutin = null; // { milestone, startedAtMs }
+    var cutin = null; // { milestone, slot, startedAtMs }
+    var winFlashAtMs = 0; // slot win reveal, for the gold flash
     var fareFlashAt = null; // { combo, atMs } for the screen flash
     var ambient = ambientMod.createAmbient(ctx.signals, log);
     var ambientStarted = false;
@@ -93,6 +95,7 @@ mgu.run({
     function dopa() { return settings.get('meterStyle') === 'dopa'; }
     function soundLevel() { return dopa() ? settings.get('sound') || 'on' : 'off'; }
     function syncLed() {
+      trip.setSlotEnabled(dopa() && settings.get('slotMachine') !== false);
       var on = dopa() && settings.get('ambientLed') !== false;
       if (on && !ambientStarted) { ambientStarted = true; ambient.start(); }
       ambient.setCycling(on);
@@ -106,10 +109,21 @@ mgu.run({
     function handleEvents(events, nowMs) {
       events.forEach(function (e) {
         if (e.type === 'milestone') {
-          cutin = { milestone: e.milestone, startedAtMs: nowMs };
+          cutin = { milestone: e.milestone, slot: e.slot, startedAtMs: nowMs };
           if (dopa()) {
             ambient.flash(e.milestone.slot);
             sound.cutin(e.milestone.at, soundLevel());
+            if (e.slot && e.slot.win) {
+              /* Reveal moment (third reel stops): gold flash,
+               * cabin LED flash and the longest fanfare. */
+              var reveal = setTimeout(function () {
+                if (!dopa()) return;
+                winFlashAtMs = Date.now();
+                ambient.flash(5);
+                sound.cutin(10000, soundLevel());
+              }, slotMod.REVEAL_MS);
+              if (reveal.unref) reveal.unref();
+            }
           }
         }
         if (e.type === 'fareUp' && dopa()) {
@@ -333,6 +347,11 @@ mgu.run({
       if (unitJp) drawLabel(cv, unitJp, 52, 1040, 278, fareCol, '#123863');
       else cv.text(unitLatin, 1006, 306, 64, fareCol, { font: 'bold', literal: true });
 
+      if (view.slotDiscountYen > 0) {
+        drawLabel(cv, 'スロット割引 -' + logic.fmtYen(view.slotDiscountYen) + '円',
+          32, 300, 322, COL.gold, null);
+      }
+
       /* sub row: the other cities, distance, time, speed */
       var sub = '';
       if (view.fares) {
@@ -435,6 +454,10 @@ mgu.run({
             cutin.milestone.bg2 || cutin.milestone.bg);
           if (cf && (!fl || cf.alpha > fl.alpha)) fl = cf;
         }
+        if (winFlashAtMs) {
+          var wf = flashMod.fareFlash(10, nowMs - winFlashAtMs, strength);
+          if (wf && (!fl || wf.alpha > fl.alpha)) fl = wf;
+        }
         if (fl) {
           cv.alpha(fl.alpha);
           cv.fillRect(0, 0, W, H, fl.color);
@@ -445,11 +468,12 @@ mgu.run({
       /* milestone cut-in: a slanted band across the whole face */
       if (dp && cutin) {
         var age = nowMs - cutin.startedAtMs;
-        if (age > 1600) cutin = null;
+        var cutinMs = cutin.slot ? 2300 : 1600;
+        if (age > cutinMs) cutin = null;
         else {
           var m = cutin.milestone;
           var slide = age < 250 ? (age / 250 - 1) * W
-            : age > 1350 ? (age - 1350) / 250 * W : 0;
+            : age > cutinMs - 250 ? (age - (cutinMs - 250)) / 250 * W : 0;
           var cy = H / 2, bh2 = 110, skew = 90;
           cv.quad([[slide - skew, cy + bh2], [slide + W, cy + bh2],
             [slide + W + skew, cy - bh2], [slide, cy - bh2]], m.bg);
@@ -458,15 +482,53 @@ mgu.run({
           cv.quad([[slide + 14, cy - bh2 + 14], [slide + W + skew - 14, cy - bh2 + 14],
             [slide + W + skew, cy - bh2], [slide, cy - bh2]], m.bg2);
           var amount = logic.fmtYen(m.at) + '円';
-          drawLabel(cv, amount, 64, W / 2 + slide, cy - 42, '#ffffff', m.bg);
           var words = (m.latin || '') + m.text;
-          if (/[\u3000-\u9fff]/.test(words) && m.latin) {
-            /* latin + Japanese: draw the two runs side by side */
-            cv.text(m.latin, W / 2 + slide - 10, cy + 74, 56, '#ffee00',
-              { align: 'right', font: 'bold', literal: true });
-            drawLabel(cv, m.text, 52, W / 2 + slide + 130, cy + 52, '#ffee00', m.bg);
+          if (!cutin.slot) {
+            drawLabel(cv, amount, 64, W / 2 + slide, cy - 42, '#ffffff', m.bg);
+            if (/[\u3000-\u9fff]/.test(words) && m.latin) {
+              /* latin + Japanese: draw the two runs side by side */
+              cv.text(m.latin, W / 2 + slide - 10, cy + 74, 56, '#ffee00',
+                { align: 'right', font: 'bold', literal: true });
+              drawLabel(cv, m.text, 52, W / 2 + slide + 130, cy + 52, '#ffee00', m.bg);
+            } else {
+              drawLabel(cv, words, 64, W / 2 + slide, cy + 52, '#ffee00', m.bg);
+            }
           } else {
-            drawLabel(cv, words, 64, W / 2 + slide, cy + 52, '#ffee00', m.bg);
+            /* Slot cut-in: amount on top, three reels in the middle,
+             * the milestone words while they spin, then the result. */
+            drawLabel(cv, amount, 52, W / 2 + slide, cy - 76, '#ffffff', m.bg);
+            var slot = cutin.slot;
+            for (var ri = 0; ri < 3; ri++) {
+              var rx = W / 2 + slide + (ri - 1) * 104 - 44;
+              var stopped = age >= slotMod.REEL_STOP_MS[ri];
+              var face = stopped ? slot.reels[ri]
+                : slotMod.spinningFace(age, ri);
+              var jitter = stopped ? 0 : Math.round(Math.sin(age / 28 + ri * 2) * 5);
+              cv.roundRect(rx, cy - 42 + jitter, 88, 84, 10, '#ffffff');
+              cv.strokeRoundRect(rx, cy - 42 + jitter, 88, 84, 10, 5,
+                stopped && slot.win ? '#ffd700' : '#111111');
+              if (face === '円') {
+                drawLabel(cv, face, 52, rx + 44, cy + jitter, '#c0392b', '#ffffff');
+              } else {
+                cv.text(face, rx + 44, cy + 24 + jitter, 64,
+                  face === '7' ? '#c0392b' : '#112233',
+                  { align: 'center', font: 'num', literal: true });
+              }
+            }
+            if (age < slotMod.REVEAL_MS) {
+              if (m.latin) {
+                cv.text(m.latin, W / 2 + slide - 8, cy + 94, 42, '#ffee00',
+                  { align: 'right', font: 'bold', literal: true });
+                drawLabel(cv, m.text, 40, W / 2 + slide + 100, cy + 80, '#ffee00', m.bg);
+              } else {
+                drawLabel(cv, words, 40, W / 2 + slide, cy + 80, '#ffee00', m.bg);
+              }
+            } else if (slot.win) {
+              drawLabel(cv, '大当たり!! -' + logic.fmtYen(slot.discountYen) + '円',
+                46, W / 2 + slide, cy + 80, '#ffd700', m.bg);
+            } else {
+              drawLabel(cv, '残念…', 40, W / 2 + slide, cy + 80, '#ffffff', m.bg);
+            }
           }
         }
       }
