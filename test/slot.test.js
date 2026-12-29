@@ -7,12 +7,12 @@ function seq(values) {
   return function () { return values[Math.min(i++, values.length - 1)]; };
 }
 
-/* Win: first random under 1/3, always 777. */
+/* Win: first random under 1/6, always 777. */
 var win = slot.spin(seq([0.1]));
 assert.strictEqual(win.win, true);
 assert.deepStrictEqual(win.reels, ['7', '7', '7']);
-assert.strictEqual(slot.spin(seq([0.33])).win, true);
-assert.strictEqual(slot.spin(seq([1 / 3])).win, false, 'boundary loses');
+assert.strictEqual(slot.spin(seq([0.16])).win, true);
+assert.strictEqual(slot.spin(seq([1 / 6])).win, false, 'boundary loses');
 
 /* Loss: faces from the symbol set, never 777 (near miss allowed). */
 var lose = slot.spin(seq([0.9, 0, 0, 0])); // would be 777 by faces
