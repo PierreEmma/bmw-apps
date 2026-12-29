@@ -28,11 +28,11 @@ var MILESTONES = [
  * mark that is also a cut-in milestone carries the spin inside
  * the cut-in band. At every 2,500 yen mark a losing spin earns
  * one revival spin. Wins bank 10% of the fare, but the banked
- * total is capped at 30% of the fare before slot discounts, so
+ * total is capped at 20% of the fare before slot discounts, so
  * spinning twice as often cannot discount the trip away. */
 var SLOT_STEP_YEN = 500;
 var REVIVAL_STEP_YEN = 2500;
-var SLOT_DISCOUNT_CAP_RATE = 0.30;
+var SLOT_DISCOUNT_CAP_RATE = 0.20;
 
 /* Demo drive profile: flowing, a stop, crawling, flowing, a stop.
  * [seconds, km/h] segments, repeated. Used when the kit is feeding
