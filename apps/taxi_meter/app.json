@@ -1,5 +1,5 @@
 {
-  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, separate distance and low-speed-time gauges, plus a dopamine mode with fare cut-ins, a slot machine every 500 yen (hyper chance third-reel respin on a 77x miss, revival chance at 2,500 yen marks) that can discount the fare, random voice lines when hired, an airline-style arrival jingle at settlement, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present), cabin ambient-light cycling and a settlement result screen",
+  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, separate distance and low-speed-time gauges, plus a dopamine mode with fare cut-ins, a slot machine every 500 yen (hyper chance third-reel respin on a 77x miss) that can discount the fare, a controller timing event at every 2,500 yen mark instead of the slot spin there (press / turn right / turn left the iDrive knob in time, revival try on a miss) for a small discount, random voice lines when hired, an airline-style arrival jingle at settlement, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present), cabin ambient-light cycling and a settlement result screen",
   "id": "taxi_meter",
   "loggingId": "OA9E",
   "mguHmi": [
@@ -146,6 +146,12 @@
       "default": true,
       "key": "slotMachine",
       "label": "Slot machine every 500 yen (dopamine mode)",
+      "type": "bool"
+    },
+    {
+      "default": true,
+      "key": "timingEvent",
+      "label": "Timing event every 2,500 yen (dopamine mode)",
       "type": "bool"
     },
     {
@@ -301,6 +307,10 @@
       "ambientLightActive": "rs",
       "currentInteriorLightProfile": "rsw"
     },
+    "de.bmw.infotainment.controlelements.FrontCCU": {
+      "_optional": "iDrive controller knob / press for the timing event",
+      "statusRotaryEncoderState": "rs"
+    },
     "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
       "_instances": [
         "OapGenericOverlay",
@@ -334,5 +344,5 @@
   },
   "title": "Taxi Meter",
   "vendor": "custom",
-  "version": "0.5.2"
+  "version": "0.6.0"
 }

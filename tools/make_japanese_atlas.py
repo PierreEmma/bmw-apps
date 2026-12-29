@@ -49,7 +49,9 @@ CHARS = ('賃走運空車実支払高速早朝割障予約経由地迎円東京�
          # dopamine mode lamp: 珍走 instead of 賃走
          '珍'
          # hyper chance banner
-         'ハイパー')
+         'ハイパー'
+         # timing event: commands, success, next-event strip
+         '押せ右左に成功タイミングイベントコントローラもう')
 SIZES = (24, 26, 32, 36, 46, 52, 64)
 ATLAS_W = 1024
 

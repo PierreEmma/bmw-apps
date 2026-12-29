@@ -22,6 +22,7 @@ var flashMod = require('./flash');
 var soundMod = require('./sound');
 var mixMod = require('./mix');
 var slotMod = require('./slot');
+var timingMod = require('./timing');
 
 var W = 1600, H = 520;
 
@@ -79,6 +80,12 @@ mgu.run({
     /* Dopamine mode: cut-in overlay state and the cabin LED. */
     var cutin = null; // { milestone, slot, startedAtMs }
     var cutinQueue = []; // milestones crossed mid-cut-in, shown next
+    /* Timing event at 2,500-yen marks (timing.js): the run on
+     * screen, marks queued behind a cut-in band, and the last
+     * FrontCCU state for decoding knob / press edges. */
+    var timingRun = null;
+    var timingQueue = [];
+    var ccuPrev = null;
     var winFlashAtMs = 0; // slot win reveal, for the gold flash
     var fareFlashAt = null; // { combo, atMs } for the screen flash
     var ambient = ambientMod.createAmbient(ctx.signals, log);
@@ -97,6 +104,8 @@ mgu.run({
     function soundLevel() { return dopa() ? settings.get('sound') || 'on' : 'off'; }
     function syncLed() {
       trip.setSlotEnabled(dopa() && settings.get('slotMachine') !== false);
+      trip.setTimingEnabled(dopa()
+        && settings.get('timingEvent') !== false);
       var on = dopa() && settings.get('ambientLed') !== false;
       if (on && !ambientStarted) { ambientStarted = true; ambient.start(); }
       ambient.setCycling(on);
@@ -185,6 +194,77 @@ mgu.run({
         }
       }
     }
+    /* Timing event: starts once the mark's cut-in band is done
+     * (the slot rests at 2,500-yen marks), one controller command
+     * against the clock, a revival try on a miss. Success banks
+     * the reward in logic.js. */
+    function timingOn() {
+      return dopa() && settings.get('timingEvent') !== false;
+    }
+    function startTiming(at, nowMs) {
+      if (!timingOn() || trip.trip.mode !== 'jissha') return;
+      timingRun = timingMod.createRun(at, Math.random, nowMs);
+      ambient.flash(9);
+      sound.timing('alert', soundLevel());
+    }
+    function onTimingPhase(phase, nowMs) {
+      if (!phase || !dopa()) return;
+      if (phase === 'success') {
+        trip.bankTimingSuccess();
+        winFlashAtMs = nowMs;
+        ambient.flash(5);
+        sound.timing('win', soundLevel());
+        pollEvents(nowMs);
+      } else if (phase === 'revival') {
+        ambient.flash(1);
+        sound.slot('revival', soundLevel());
+      } else if (phase === 'revivalStart') {
+        sound.timing('alert', soundLevel());
+      } else if (phase === 'missed') {
+        sound.timing('lose', soundLevel());
+      }
+    }
+    /* Advance the run (timeout, revival banner, result hold) and
+     * start a queued mark once the screen is free. Called from
+     * the feed and from render, so transitions land on a frame. */
+    function pollTiming(nowMs) {
+      if (timingRun) {
+        onTimingPhase(timingRun.poll(nowMs), nowMs);
+        if (timingRun.done(nowMs)) timingRun = null;
+      }
+      if (!timingRun && timingQueue.length
+          && (!cutin || nowMs - cutin.startedAtMs >= cutinBandMs(cutin))) {
+        startTiming(timingQueue.shift(), nowMs);
+      }
+    }
+    /* The controller itself: FrontCCU state (knob counter, push,
+     * tilt) watched directly - build.py puts the interface in
+     * every app's manifest. The kit also uses it for focus
+     * navigation, so meter actions are absorbed while a run is
+     * on screen (pressMeter / cycle / bottom buttons check). */
+    function onCcuState(v) {
+      var action = timingMod.decode(ccuPrev, v);
+      ccuPrev = action.state;
+      if (!timingRun || !dopa()) return;
+      var nowMs = Date.now();
+      onTimingPhase(timingRun.input(action, nowMs), nowMs);
+      render();
+    }
+    if (ctx.signals && ctx.signals.watch) {
+      try {
+        var watchP = ctx.signals.watch(
+          'de.bmw.infotainment.controlelements.FrontCCU', '1',
+          { statusRotaryEncoderState: onCcuState }, log);
+        if (watchP && watchP.catch) {
+          watchP.catch(function (e) {
+            log.warn('timing: controller watch: '
+              + (e && e.message || e));
+          });
+        }
+      } catch (e) {
+        log.warn('timing: controller watch: ' + (e && e.message || e));
+      }
+    }
     function handleEvents(events, nowMs) {
       events.forEach(function (e) {
         if (e.type === 'milestone' || e.type === 'slot') {
@@ -196,12 +276,23 @@ mgu.run({
             startCutin(e, nowMs);
           }
         }
+        if (e.type === 'timing') {
+          /* Behind the mark's cut-in band, and behind a run
+           * already on screen. */
+          if (timingRun || (cutin
+              && nowMs - cutin.startedAtMs < cutinBandMs(cutin))) {
+            timingQueue.push(e.at);
+          } else {
+            startTiming(e.at, nowMs);
+          }
+        }
         if (e.type === 'fareUp' && dopa()) {
           fareFlashAt = { combo: e.combo, atMs: nowMs };
           // A band in the same poll gets its own sound instead of
           // the coin, so the two never stack.
           var band = events.some(function (x) {
-            return x.type === 'milestone' || x.type === 'slot';
+            return x.type === 'milestone' || x.type === 'slot'
+              || x.type === 'timing';
           });
           if (!band) sound.fareUp(e.combo, soundLevel());
         }
@@ -238,22 +329,29 @@ mgu.run({
           (!cutin || now - cutin.startedAtMs >= cutinBandMs(cutin))) {
         startCutin(cutinQueue.shift(), now);
       }
+      pollTiming(now);
       syncLed();
     }, 500);
     if (feed.unref) feed.unref();
 
     /* ---------- actions ---------- */
     function setCity(city) {
+      if (timingRun) return;
       trip.trip.city = city;
       settings.set('city', city);
       render();
     }
     function cycle(dir) {
+      if (timingRun) return; // knob press absorbed by the event
       setCity(trip.cycleCity(dir));
     }
     /* Press a meter button; entering pay plays the settlement
      * fanfare (dopamine mode; the sound setting still applies). */
     function pressMeter(action) {
+      /* While a timing event runs, controller presses belong to
+       * it: the kit moves focus with the knob and a press would
+       * otherwise land on whatever button is focused. */
+      if (timingRun) return;
       var before = trip.trip.mode;
       if (action === 'main') trip.pressMain(Date.now());
       else trip.press(action, Date.now());
@@ -266,6 +364,8 @@ mgu.run({
       if (before !== 'shiharai' && trip.trip.mode === 'shiharai') {
         cutin = null;
         cutinQueue = [];
+        timingRun = null;
+        timingQueue = [];
         if (dopa()) {
           winFlashAtMs = Date.now();
           ambient.flash(5);
@@ -342,9 +442,14 @@ mgu.run({
         var comboText = view.combo + 'コンボ Lv.' + view.level;
         drawLabel(cv, comboText, 26, 680, 132, '#ffee00', null);
         if (view.fares) {
-          var rest = view.nextSlotMark - view.fares.tokyo;
-          drawLabel(cv, '次スロット' + logic.fmtYen(view.nextSlotMark)
-            + '円 残り' + logic.fmtYen(rest) + '円',
+          /* Whichever comes first: a 500-yen slot spin, or the
+           * timing event that takes the 2,500-yen marks over. */
+          var timingNext = view.nextTimingMark != null
+            && view.nextTimingMark <= view.nextSlotMark;
+          var mark = timingNext ? view.nextTimingMark : view.nextSlotMark;
+          var rest = mark - view.fares.tokyo;
+          drawLabel(cv, (timingNext ? '次タイミング' : '次スロット')
+            + logic.fmtYen(mark) + '円 残り' + logic.fmtYen(rest) + '円',
             24, 975, 132, COL.white, null);
         }
       }
@@ -534,6 +639,73 @@ mgu.run({
       }
     }
 
+    /* Timing-event panel, same footprint as the slot machine:
+     * one big controller command, a shrinking time gauge, the
+     * fare kept small at the top and the physical buttons on the
+     * right left visible. A dummy target absorbs taps; knob
+     * presses are absorbed in pressMeter / cycle / bottom row. */
+    function drawTiming(cv, nowMs, view) {
+      var run = timingRun;
+      var pw = 1108, ph = 464, px = 36, py = 28;
+      var phase = run.phase;
+      var bg = phase === 'success' ? '#7a5200'
+        : phase === 'revival'
+          ? (Math.floor(nowMs / 140) % 2 ? '#c0392b' : '#7c00ff')
+          : phase === 'missed' ? '#2a2a35' : '#3d0066';
+      cv.roundRect(px, py, pw, ph, 18, bg);
+      cv.strokeRoundRect(px, py, pw, ph, 18, 6, '#ff00c8');
+      cv.strokeRoundRect(px + 10, py + 10, pw - 20, ph - 20, 14, 3, '#ffffff');
+      target(cv, px, py, pw, ph, function () {}, 'timing-overlay');
+      drawLabel(cv, logic.fmtYen(run.at) + '円', 52, px + 170, py + 50,
+        '#ffffff', bg);
+      drawLabel(cv, 'タイミングイベント', 44, px + pw / 2, py + 50,
+        '#ffee00', bg);
+      if (view && view.fares) {
+        drawLabel(cv, logic.fmtYen(view.fares.tokyo) + '円', 40,
+          px + pw - 150, py + 42, '#ffffff', bg);
+      }
+      var cy = py + 220;
+      if (phase === 'revival') {
+        drawLabel(cv, '復活チャンス!!', 84, px + pw / 2, cy,
+          Math.floor(nowMs / 140) % 2 ? '#ffee00' : '#ffffff', bg);
+        drawLabel(cv, 'もう1回!!', 44, px + pw / 2, cy + 84,
+          '#ffffff', bg);
+      } else if (phase === 'success') {
+        drawLabel(cv, '成功!! -' + logic.fmtYen(timingMod.REWARD_YEN) + '円',
+          84, px + pw / 2, cy, '#ffd700', bg);
+      } else if (phase === 'missed') {
+        drawLabel(cv, '残念…', 72, px + pw / 2, cy, '#ffffff', bg);
+      } else {
+        /* The command, big and blinking, with its arrow / ring. */
+        var cmd = run.current.command;
+        var blink = Math.floor(nowMs / 220) % 2;
+        drawLabel(cv, run.current.label, 104, px + pw / 2, cy - 30,
+          blink ? '#ffee00' : '#ffffff', bg);
+        var ax = px + pw / 2, ay = cy + 78;
+        if (cmd === 'press') {
+          cv.strokeRoundRect(ax - 46, ay - 46, 92, 92, 46, 10, '#00cfff');
+          cv.roundRect(ax - 16, ay - 16, 32, 32, 16, '#00cfff');
+        } else {
+          var dir = cmd === 'right' ? 1 : -1;
+          cv.fill([[ax - dir * 90, ay - 26], [ax + dir * 30, ay - 26],
+            [ax + dir * 30, ay - 58], [ax + dir * 110, ay],
+            [ax + dir * 30, ay + 58], [ax + dir * 30, ay + 26],
+            [ax - dir * 90, ay + 26]], '#00cfff');
+        }
+        drawLabel(cv, 'コントローラー', 32, px + pw / 2, py + ph - 96,
+          COL.dim, bg);
+        /* Shrinking time gauge: green to red as it runs out. */
+        var frac = run.remaining(nowMs);
+        var gx = px + 90, gw = pw - 180, gy = py + ph - 64;
+        cv.roundRect(gx, gy, gw, 26, 13, '#22262d');
+        if (frac > 0.01) {
+          cv.roundRect(gx, gy, Math.max(26, gw * frac), 26, 13,
+            frac > 0.5 ? COL.green : frac > 0.25 ? '#f5b942' : '#e05548');
+        }
+        cv.strokeRoundRect(gx, gy, gw, 26, 13, 3, '#ffffff');
+      }
+    }
+
     /* Settlement result panel over the fare window, held while
      * the mode is pay; vacant clears it. Dopamine gets the gold
      * frame, Yazaki a plain dark panel. */
@@ -554,11 +726,13 @@ mgu.run({
         ['予約', r.yoyaku ? '+' + logic.fmtYen(r.pickupYen) + '円' : '-'],
         ['障割', r.shogai ? '-10%' : '-'],
         ['スロット当選', r.slotWins + '回  -'
-          + logic.fmtYen(r.slotDiscountYen) + '円']
+          + logic.fmtYen(r.slotDiscountYen) + '円'],
+        ['タイミング成功', r.timingWins + '回  -'
+          + logic.fmtYen(r.timingDiscountYen) + '円']
       ];
       rows.forEach(function (row, i) {
         var col = i % 2, line = Math.floor(i / 2);
-        var rx = x + 70 + col * 540, ry = y + 88 + line * 40;
+        var rx = x + 70 + col * 540, ry = y + 84 + line * 38;
         drawLabel(cv, row[0], 30, rx + 90, ry, COL.dim, null);
         drawLabel(cv, row[1], 32, rx + 330, ry, COL.white, null);
       });
@@ -700,9 +874,18 @@ mgu.run({
       if (unitJp) drawLabel(cv, unitJp, 52, 1040, 278, fareCol, '#123863');
       else cv.text(unitLatin, 1006, 306, 64, fareCol, { font: 'bold', literal: true });
 
+      var discountParts = [];
       if (view.slotDiscountYen > 0) {
-        drawLabel(cv, 'スロット割引 -' + logic.fmtYen(view.slotDiscountYen) + '円',
-          32, 300, 322, COL.gold, null);
+        discountParts.push('スロット割引 -'
+          + logic.fmtYen(view.slotDiscountYen) + '円');
+      }
+      if (view.timingDiscountYen > 0) {
+        discountParts.push('タイミング割引 -'
+          + logic.fmtYen(view.timingDiscountYen) + '円');
+      }
+      if (discountParts.length) {
+        drawLabel(cv, discountParts.join('  '), 32, 590, 322,
+          COL.gold, null);
       }
 
       /* sub row: the other cities, distance, time, speed */
@@ -764,7 +947,10 @@ mgu.run({
       bottoms.forEach(function (b, i) {
         (function (index) {
           bottomButton(cv, 48 + i * (bw + gap), by, bw, bh, b.jp, b.latin, b.lit,
-            function () { trip.pressBottom(index); pollEvents(Date.now()); render(); }, 'bottom-' + index,
+            function () {
+              if (timingRun) return;
+              trip.pressBottom(index); pollEvents(Date.now()); render();
+            }, 'bottom-' + index,
             dp ? hueColor(nowMs / 15 + index * 60, b.lit ? 0.55 : 0.38) : null);
         })(i);
       });
@@ -821,6 +1007,9 @@ mgu.run({
       /* cut-in / slot band: a slanted band across the whole face */
       if (dp && cutin) drawBand(cv, nowMs, view);
 
+      /* timing event panel (after the mark's cut-in band) */
+      if (dp && timingRun) drawTiming(cv, nowMs, view);
+
       /* settlement result, held until vacant is pressed */
       if (view.mode === 'shiharai' && view.result) {
         drawResult(cv, view, nowMs);
@@ -828,6 +1017,7 @@ mgu.run({
     }
 
     function render() {
+      pollTiming(Date.now());
       var cv = ctx.canvas(W, H);
       draw(cv, Date.now());
       return ui.image('MAIN_GFX', cv);

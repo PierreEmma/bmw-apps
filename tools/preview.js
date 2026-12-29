@@ -16,6 +16,8 @@
  *     preview/taxi-slot-revival.png       revival chance banner at 2,500
  *     preview/taxi-slot-win.png           revival spin stopped on 777
  *     preview/taxi-slot-discount.png      fare after the slot discount
+ *     preview/taxi-timing.png             timing event at 2,500 yen
+ *     preview/taxi-timing-success.png     timing event succeeded
  *     preview/taxi-result.png             settlement result (dopamine)
  *     preview/taxi-result-yazaki.png      settlement result (Yazaki)
  * The two gauges (distance / low-speed time) show on every frame.
@@ -47,15 +49,17 @@ function cutinSecond() {
   return 600;
 }
 
-function runScenario(style, driveSeconds, frames, randomSeq) {
+function runScenario(style, driveSeconds, frames, randomSeq, opts) {
   fakeNow = new Date(2026, 11, 28, 12, 0, 0).getTime();
   var clicks = {}, intervalCb = null, loopFn = null, lastRec = null;
   var settings = {
     city: 'tokyo', fxEur: 173.7, fxUsd: 161.9, pickupYen: 500,
     demoProfile: true, theme: 'm_tricolour', layout: 'full',
     renderer: 'auto', demo: 'on', meterStyle: style, ambientLed: false,
-    screenFlash: 'on', slotMachine: true, sound: 'off'
+    screenFlash: 'on', slotMachine: true, sound: 'off',
+    timingEvent: !(opts && opts.timingEvent === false)
   };
+  var ccuHandler = null;
   var ctx = {
     ui: {
       onClick: function (id, fn) { clicks[id] = fn; },
@@ -73,7 +77,12 @@ function runScenario(style, driveSeconds, frames, randomSeq) {
     theme: function () { return {}; },
     signals: {
       proxy: function () { return Promise.reject(new Error('preview')); },
-      watch: function () { return Promise.resolve({ proxy: null, error: 'preview' }); },
+      watch: function (iface, inst, handlers) {
+        if (handlers && handlers.statusRotaryEncoderState) {
+          ccuHandler = handlers.statusRotaryEncoderState;
+        }
+        return Promise.resolve({ proxy: null, error: 'preview' });
+      },
       set: function () { return Promise.resolve(); },
       on: function () { return Promise.resolve(); },
       onAvailable: function () { return Promise.resolve(); }
@@ -95,8 +104,8 @@ function runScenario(style, driveSeconds, frames, randomSeq) {
   var origSI = global.setInterval;
   global.setInterval = function (cb) { intervalCb = cb; return { unref: function () {} }; };
   ['main.js', 'logic.js', 'fare.js', 'ambient.js', 'flash.js',
-   'slot.js', 'sound.js', 'mix.js', 'sound_clips.js', 'voice.js',
-   'voice_clips.js'].forEach(function (f) {
+   'slot.js', 'timing.js', 'sound.js', 'mix.js', 'sound_clips.js',
+   'voice.js', 'voice_clips.js'].forEach(function (f) {
     delete require.cache[path.join(ROOT, 'apps/taxi_meter', f)];
   });
   /* Deterministic slot spins: lose by default, or follow the
@@ -119,6 +128,10 @@ function runScenario(style, driveSeconds, frames, randomSeq) {
     }
     if (frame.payClick) clicks.BTN_ACTION(); // hired -> pay (result)
     if (frame.advanceMs) fakeNow += frame.advanceMs;
+    /* Feed FrontCCU states (knob counter / push) to the app. */
+    (frame.ccu || []).forEach(function (state) {
+      if (ccuHandler) ccuHandler(state);
+    });
     loopFn();
     var cv = new Canvas(1600, 520);
     rec.play(lastRec.words(), cv);
@@ -136,7 +149,8 @@ runScenario('yazaki', 1170, [
 runScenario('dopa', 1170, [{ file: 'taxi-dopa.png' }]);
 var cs = cutinSecond();
 console.log('2500 yen cut-in at demo second', cs);
-/* The slot spins every 500 yen: lose at 1,000 / 1,500 / 2,000,
+/* The slot spins every 500 yen (timing event off for this
+ * scenario, so 2,500 still spins): lose at 1,000 / 1,500 / 2,000,
  * land 775 at 2,500 (reach, then the hyper-chance third-reel
  * respin misses too), then win the revival spin, so the frames
  * show the reels spinning, the reach crawl, the hyper banner,
@@ -154,7 +168,22 @@ runScenario('dopa', cs, [
   { file: 'taxi-slot-win.png', advanceMs: 2800 },
   { file: 'taxi-slot-discount.png', advanceMs: 900 },
   { file: 'taxi-result.png', payClick: true, advanceMs: 100 }
-], lose.concat(lose, lose, [0.9, 0.1, 0.1, 0.5, 0.9, 0.5, 0.1]));
+], lose.concat(lose, lose, [0.9, 0.1, 0.1, 0.5, 0.9, 0.5, 0.1]),
+  { timingEvent: false });
+
+/* Timing event at 2,500: the slot rests there, the cut-in band
+ * shows alone (1.6 s), then the command appears. Random: losing
+ * spins at 1,000 / 1,500 / 2,000, then 0.5 picks "turn right";
+ * two clockwise knob clicks succeed. */
+function ccu(k, pb) {
+  return { frontRotaryEncoderOperation: k,
+    frontRotaryEncoderPushButton: pb || 0,
+    frontRotaryEncoderDeflection: 0 };
+}
+runScenario('dopa', cs, [
+  { file: 'taxi-timing.png', advanceMs: 1900, ccu: [ccu(100)] },
+  { file: 'taxi-timing-success.png', advanceMs: 600, ccu: [ccu(102)] }
+], lose.concat(lose, lose, [0.5]));
 runScenario('yazaki', 1170, [
   { file: 'taxi-result-yazaki.png', payClick: true, advanceMs: 100 }
 ]);

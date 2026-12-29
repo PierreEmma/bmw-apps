@@ -97,6 +97,15 @@ function clipForSlot(kind, level) {
   var base = SLOT_CLIP[kind];
   return base ? base + '_' + level : null;
 }
+/* Timing-event clips: the alert when the command appears, then
+ * win / lose on the settle. kind: 'alert' | 'win' | 'lose'. */
+var TIMING_CLIP = { alert: 'timingalert', win: 'timingwin',
+  lose: 'timinglose' };
+function clipForTiming(kind, level) {
+  if (level !== 'soft' && level !== 'on') return null;
+  var base = TIMING_CLIP[kind];
+  return base ? base + '_' + level : null;
+}
 /* Settlement fanfare when the pay button is pressed. */
 function clipForPay(level) {
   if (level !== 'soft' && level !== 'on') return null;
@@ -351,6 +360,12 @@ function createSound(signals, log, opts) {
       var key = clipForSlot(kind, level);
       if (key) start(key, true, true);
     },
+    /* Timing event: queued like a cut-in, never dropped, so the
+     * alert lands as the command shows and win/lose on the settle. */
+    timing: function (kind, level) {
+      var key = clipForTiming(kind, level);
+      if (key) start(key, true, true);
+    },
     /* Settlement fanfare: queued like a cut-in, never dropped. */
     pay: function (level) {
       var key = clipForPay(level);
@@ -404,6 +419,7 @@ module.exports = {
   clipForFareUp: clipForFareUp,
   clipForMilestone: clipForMilestone,
   clipForSlot: clipForSlot,
+  clipForTiming: clipForTiming,
   clipForPay: clipForPay,
   clipForJingle: clipForJingle,
   clipForVoice: clipForVoice

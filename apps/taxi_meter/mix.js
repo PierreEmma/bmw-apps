@@ -70,6 +70,8 @@ function eventsFor(base) {
       [0.09, 0.16, 'G6', 0.8, 12], [0.18, 0.4, 'B6', 0.9, 7],
       [0.27, 0.35, 'E7', 0.45, 8]] };
   }
+  var timingSpec = timingEvents(base);
+  if (timingSpec) return timingSpec;
   var slotSpec = slotEvents(base);
   if (slotSpec) return slotSpec;
   var m = /^cutin([1-5])$/.exec(base);
@@ -91,6 +93,26 @@ function eventsFor(base) {
     });
   }
   return { dur: dur, events: events };
+}
+
+/* Timing-event clips, same events as tools/make_sounds.py. */
+function timingEvents(base) {
+  if (base === 'timingalert') {
+    return { dur: 0.55, events: [[0, 0.18, 'E6', 0.8, 10],
+      [0.16, 0.18, 'E6', 0.8, 10], [0.32, 0.23, 'B6', 0.9, 8]] };
+  }
+  if (base === 'timingwin') {
+    var events = ['C6', 'E6', 'G6', 'C7'].map(function (n, j) {
+      return [j * 0.1, 0.8, n, 0.85, 5];
+    });
+    events.push([0.3, 0.9, 'E7', 0.4, 4]);
+    return { dur: 1.2, events: events };
+  }
+  if (base === 'timinglose') {
+    return { dur: 0.8, events: [[0, 0.4, 'A4', 0.5, 4],
+      [0.24, 0.5, 'F4', 0.5, 3.5]] };
+  }
+  return null;
 }
 
 /* Slot clips, same events as tools/make_sounds.py: tick loop and

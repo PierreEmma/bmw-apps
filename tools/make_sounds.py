@@ -232,12 +232,36 @@ def payfare():
     return render(events, 2.4)
 
 
+def timing_alert():
+    """Timing event appears: two beeps and a higher third, so the
+    command registers without looking. 0.55 s."""
+    return render([(0.0, 0.18, "E6", 0.8, 10.0),
+                   (0.16, 0.18, "E6", 0.8, 10.0),
+                   (0.32, 0.23, "B6", 0.9, 8.0)], 0.55)
+
+
+def timing_win():
+    """Timing event succeeded: a short rising arpeggio. 1.2 s."""
+    events = [(i * 0.1, 0.8, note, 0.85, 5.0)
+              for i, note in enumerate(["C6", "E6", "G6", "C7"])]
+    events.append((0.3, 0.9, "E7", 0.4, 4.0))
+    return render(events, 1.2)
+
+
+def timing_lose():
+    """Timing event missed: two soft falling notes, no sting."""
+    return render([(0.0, 0.4, "A4", 0.5, 4.0),
+                   (0.24, 0.5, "F4", 0.5, 3.5)], 0.8)
+
+
 CLIPS = [("coin", coin()), ("combo", combo())] + [
     ("cutin%d" % (i + 1), cutin(i)) for i in range(5)
 ] + [("slotspin", slot_spin()), ("slotreach", slot_reach()),
      ("slotwin", slot_win()), ("slotlose", slot_lose()),
      ("revival", revival()), ("hyper", hyper()),
-     ("payfare", payfare())]
+     ("payfare", payfare()),
+     ("timingalert", timing_alert()), ("timingwin", timing_win()),
+     ("timinglose", timing_lose())]
 LEVELS = [("soft", 0.16), ("on", 0.45)]  # peak after normalising
 
 

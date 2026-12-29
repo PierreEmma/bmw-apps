@@ -10,7 +10,7 @@ BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https:/
 
 | アプリ | 説明 | バージョン |
 |---|---|---|
-| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・NYCの3都市運賃、矢崎風／ドパガキの2画面 | 0.5.2 |
+| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・NYCの3都市運賃、矢崎風／ドパガキの2画面 | 0.6.0 |
 | **CarTV 日本語版**（`av_cartv`） | CarTVに日本語字形を追加し、Jellyfin等の日本語タイトルを表示 | 0.3.5 |
 | **RideTube 日本語版**（`jap_ridetube`） | RideTubeに日本語字形を追加し、日本語の動画タイトルを表示 | 0.7.5 |
 
@@ -44,6 +44,8 @@ BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https:/
 | スロット（リーチ） | 精算リザルト |
 |---|---|
 | ![スロット](preview/taxi-slot-reach.png) | ![精算リザルト](preview/taxi-result.png) |
+| タイミングイベント | タイミング成功 |
+| ![タイミング](preview/taxi-timing.png) | ![成功](preview/taxi-timing-success.png) |
 
 Paris / NYC表示:
 
@@ -77,13 +79,13 @@ Paris / NYC表示:
 
 - **珍走ランプ** — 左上の表示が「賃走」から「珍走」になります
 - **カットイン** — 運賃が1,000 / 2,500 / 5,000 / 7,500 / 10,000円を跨ぐと帯が横切ります（初乗り突破!! / FEVER突入!! / 大台突破!! / 限界突破!! / 万超え LEGEND!!）
-- **スロット** — 500円ごとに3リールが左から一つずつ止まります（画面の約7割を占める大きさ）。当選確率1/6で777が揃うと、その時点の運賃10%引きが積み上がります（累積上限は運賃の20%、空車でリセット）。77が揃うとリーチ演出で3リール目を引っ張ります
+- **スロット** — 500円ごとに3リールが左から一つずつ止まります（画面の約7割を占める大きさ）。当選確率1/6で777が揃うと、その時点の運賃10%引きが積み上がります（累積上限は運賃の20%、空車でリセット）。77が揃うとリーチ演出で3リール目を引っ張ります。2,500円の倍数ではスロットは休み、下のタイミングイベントに替わります
 - **ハイパーチャンス** — 7-7-と来て3リール目が外れると「ハイパーチャンス!!」カットインで3リール目だけもう1回回ります（当選確率1/3、当たれば777として割引）
-- **復活チャンス** — 2,500円ごとのスロットで外れると、もう1回だけ再抽選できます（ハイパーチャンスで外れた場合も復活チャンスは続きます）
+- **タイミングイベント** — 2,500円の倍数（2,500 / 5,000 / 7,500 / 10,000円…）ではスロットの代わりに、カットインの後で「押せ!!」「右に回せ!!」「左に回せ!!」のどれかがランダムに出ます。制限時間（4秒）のゲージが尽きる前にセンターコンソールのコントローラーで指示どおり操作できると100円引きが積み上がります（回転は2クリック以上）。失敗してもペナルティはなく、「復活チャンス!!」でもう1回だけ別の指示に挑戦できます（3秒）。イベント中はコントローラーの押し込みがメーターボタンに誤爆しないよう吸収します。設定 **Timing event every 2,500 yen** でOFFにすると、2,500円節目は従来のスロット＋復活再抽選に戻ります
 - **実車ボイス** — 実車ボタンを押すとランダムなセリフが流れます（タクシー運転手風・フランス語・パチンコ風、レアセリフあり）。精算時は航空会社の到着アナウンス風ジングル（ブラス風ファンファーレ＋英国風英語アナウンス＋締めのフレーズ、約15秒）が流れます。設定でOFFにすると従来の精算ファンファーレ＋お礼セリフに戻ります
 - **画面フラッシュ** — 運賃が上がるたびに画面が光り、カットインでは節目の色で点滅します
 - **車内LED連動** — アンビエントライトの色が周期的に変わり、カットインでフラッシュします。車両メニューと同じ経路で色を変えるので診断書き込みはしません。モードを切ると元の色に戻ります
-- **音** — 運賃加算でコイン音、カットインでファンファーレ、スロット回転音・リーチ／ハイパーチャンス煽り音・当選音、精算ファンファーレ、実車／精算ボイス。効果音は自前合成、ボイスはTTS生成です
+- **音** — 運賃加算でコイン音、カットインでファンファーレ、スロット回転音・リーチ／ハイパーチャンス煽り音・当選音、タイミングイベントの合図音・成功音・失敗音、精算ファンファーレ、実車／精算ボイス。効果音は自前合成、ボイスはTTS生成です
 
 #### CarPlay音楽中でも音を出すには
 
@@ -108,6 +110,7 @@ CarPlayが音を送っている間、車はアプリ用音声チャンネルを�
 | Sound (dopamine mode) | 効果音（Off / Soft / On） | On |
 | Sound channel (dopamine mode) | 音の経路（Auto / CarPlay mix / Overlay / Interrupt） | Auto |
 | Slot machine every 500 yen (dopamine mode) | スロットのON/OFF | ON |
+| Timing event every 2,500 yen (dopamine mode) | タイミングイベントのON/OFF（OFFで2,500円節目はスロットに戻る） | ON |
 | Voice lines (dopamine mode) | 実車／精算ボイスのON/OFF | ON |
 | Settlement jingle (dopamine mode) | 精算時の到着アナウンス風ジングルのON/OFF | ON |
 | Yen per euro / Yen per dollar | €/$換算レート | 173.7 / 161.9 |
@@ -177,13 +180,13 @@ A personal collection of BMW iDrive 7 / 8 (MGU) apps for the [MGU Store](https:/
 
 | App | What it is | Version |
 |---|---|---|
-| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / NYC fare engines and two faces: a Yazaki TD II-66 replica and a rainbow "dopamine" mode | 0.5.2 |
+| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / NYC fare engines and two faces: a Yazaki TD II-66 replica and a rainbow "dopamine" mode | 0.6.0 |
 | **CarTV — Japanese titles** (`av_cartv`) | CarTV with a Japanese glyph atlas so Japanese Jellyfin titles draw whole | 0.3.5 |
 | **RideTube — Japanese titles** (`jap_ridetube`) | RideTube with the same atlas for Japanese video titles | 0.7.5 |
 
 **Taxi Meter** integrates distance from the vehicle speed signal (read-only) and runs three city meters on the same drive: Tokyo (¥500 first km, +¥100 per 232 m, low-speed time charge, night surcharge, €/$ conversion), Paris (2026 tarifs A/B/C by Paris local time, horokilometric), and NYC yellow cab ($3.00 initial, $0.70 units, surcharges by NYC local time). Separate distance and low-speed-time gauges show progress to the next fare step. Pressing pay holds a settlement result panel until vacant.
 
-The dopamine face (default) adds cut-in bands at fare milestones, a three-reel slot machine every 500 yen (777 wins 10% off, capped at 20%, a hyper-chance third-reel respin on a 77x miss, and a revival spin at 2,500-yen marks), random voice lines when hired and when paying, screen flashes, synthesized coin/fanfare sounds, and cabin ambient-light cycling through the car's own menu fields. During CarPlay audio the car mutes app audio channels, so sounds are mixed into the CarPlay music itself via the Equalizer DSP service when it is installed. The top-left lamp reads 珍走 instead of 賃走 in this mode.
+The dopamine face (default) adds cut-in bands at fare milestones, a three-reel slot machine every 500 yen (777 wins 10% off, capped at 20%, a hyper-chance third-reel respin on a 77x miss), a controller timing event at every 2,500-yen mark instead of the slot spin there (press / turn the iDrive knob right / left within 4 seconds for 100 yen off, one revival try on a miss), random voice lines when hired and when paying, screen flashes, synthesized coin/fanfare sounds, and cabin ambient-light cycling through the car's own menu fields. During CarPlay audio the car mutes app audio channels, so sounds are mixed into the CarPlay music itself via the Equalizer DSP service when it is installed. The top-left lamp reads 珍走 instead of 賃走 in this mode.
 
 **Installing:** make sure the `cauliflowermossgrape/idrive7-apps` source is registered with `idrive7-renderd` + `mgu-inputgate` installed, delete the official `adivro-hub/cartv` / `JustAnotherPU/ridetube` sources from the Sources list entirely (leaving them, even disabled, pins component origin and blocks these versions), then add `PierreEmma/bmw-apps` on branch **main** and install. No internet is needed at runtime; BMW's `oap-sdk` is supplied by the Store on the car and is never committed.
 

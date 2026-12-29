@@ -7,6 +7,7 @@
  */
 var fare = require('./fare');
 var slot = require('./slot');
+var timing = require('./timing');
 
 var CITIES = ['tokyo', 'paris', 'nyc'];
 
@@ -32,6 +33,16 @@ var MILESTONES = [
  * spinning twice as often cannot discount the trip away. */
 var SLOT_STEP_YEN = 500;
 var REVIVAL_STEP_YEN = 2500;
+/* Timing event at the 2,500 yen marks, replacing the slot spin
+ * there (the 500-yen spins in between stay): after the cut-in
+ * band, one controller command (press / turn right / turn left)
+ * inside a few seconds banks timing.REWARD_YEN off, in its own
+ * pot beside the slot discount; a miss earns one revival try,
+ * the revival chance moved over from the slot. Off until
+ * setTimingEnabled(true) (main.js ties it to dopamine mode + its
+ * setting); with it off the 2,500-yen slot spin and its revival
+ * run as before. A miss costs nothing either way. */
+var TIMING_STEP_YEN = 2500;
 var SLOT_DISCOUNT_CAP_RATE = 0.20;
 
 /* Demo drive profile: flowing, a stop, crawling, flowing, a stop.
@@ -89,6 +100,10 @@ function createTrip(opts) {
   var slotDiscountYen = 0;   // accumulated slot winnings this trip
   var slotWins = 0;          // 777s this trip (revival wins count)
   var slotSpins = 0;         // spins taken this trip, revivals included
+  var timingEnabled = false;
+  var timingDiscountYen = 0; // banked timing-event rewards this trip
+  var timingWins = 0;        // timing events succeeded this trip
+  var timingEvents = 0;      // timing events offered this trip
   var trip = {
     mode: 'kuusha',
     city: 'tokyo',
@@ -113,6 +128,7 @@ function createTrip(opts) {
   var prevShownYen = null;   // displayed Tokyo fare at the last poll
   var shownMilestones = {};  // at -> true, once per trip
   var shownSlotMarks = {};   // 500-yen mark -> true, once per trip
+  var shownTimingMarks = {}; // 2,500-yen mark -> true, once per trip
 
   function reset() {
     trip.mode = 'kuusha';
@@ -131,11 +147,15 @@ function createTrip(opts) {
     slotDiscountYen = 0;
     slotWins = 0;
     slotSpins = 0;
+    timingDiscountYen = 0;
+    timingWins = 0;
+    timingEvents = 0;
     meters = null;
     prevMeterYen = null;
     prevShownYen = null;
     shownMilestones = {};
     shownSlotMarks = {};
+    shownTimingMarks = {};
   }
 
   function startHired(nowMs) {
@@ -156,10 +176,14 @@ function createTrip(opts) {
     slotDiscountYen = 0;
     slotWins = 0;
     slotSpins = 0;
+    timingDiscountYen = 0;
+    timingWins = 0;
+    timingEvents = 0;
     prevMeterYen = null;
     prevShownYen = null;
     shownMilestones = {};
     shownSlotMarks = {};
+    shownTimingMarks = {};
   }
 
   /* The big side buttons. Returns the new mode. */
@@ -241,8 +265,12 @@ function createTrip(opts) {
       + (trip.yoyaku ? pickupYen : 0);
     if (trip.shogai) tokyo = Math.round(tokyo * 0.9 / 10) * 10;
     /* Slot winnings come off last, after fees and the disability
-     * discount, as a fixed yen amount banked at each win. */
+     * discount, as a fixed yen amount banked at each win. Timing
+     * rewards are their own pot, taken off after the slot's. */
     if (slotDiscountYen > 0) tokyo = Math.max(0, tokyo - slotDiscountYen);
+    if (timingDiscountYen > 0) {
+      tokyo = Math.max(0, tokyo - timingDiscountYen);
+    }
     var paris = s.paris.fareEur
       + (trip.parisResa ? 4.00 : 0)
       + (trip.parisSupp ? 5.50 : 0);
@@ -368,20 +396,32 @@ function createTrip(opts) {
         for (var i = 0; i < MILESTONES.length; i++) {
           if (MILESTONES[i].at === mark) milestone = MILESTONES[i];
         }
+        var timingMark = timingEnabled && mark % TIMING_STEP_YEN === 0;
         if (milestone && !shownMilestones[mark]) {
           shownMilestones[mark] = true;
           shownSlotMarks[mark] = true;
           var ev = { type: 'milestone', milestone: milestone, slot: null };
-          if (slotEnabled) {
+          /* At a timing mark the slot rests: the cut-in band shows
+           * alone, then the timing event runs (below). */
+          if (slotEnabled && !timingMark) {
             ev.slot = spinAt(mark, f.tokyo);
             f = fares(nowMs);
           }
           events.push(ev);
-        } else if (!milestone && slotEnabled && !shownSlotMarks[mark]) {
+        } else if (!milestone && slotEnabled && !timingMark
+            && !shownSlotMarks[mark]) {
           shownSlotMarks[mark] = true;
           var record = spinAt(mark, f.tokyo);
           f = fares(nowMs);
           events.push({ type: 'slot', at: mark, slot: record });
+        }
+        /* The timing event takes the 2,500-yen mark over from the
+         * slot, queued behind that mark's cut-in band by main.js.
+         * Once per mark per trip, like the slot. */
+        if (timingMark && !shownTimingMarks[mark]) {
+          shownTimingMarks[mark] = true;
+          timingEvents += 1;
+          events.push({ type: 'timing', at: mark });
         }
       }
     }
@@ -390,13 +430,38 @@ function createTrip(opts) {
     return events;
   }
 
-  /* The next 500-yen slot mark above the displayed fare. */
+  /* A timing event succeeded: bank the reward. Returns the yen
+   * taken off (the whole reward; the fare floor is in fares()). */
+  function bankTimingSuccess() {
+    timingWins += 1;
+    timingDiscountYen += timing.REWARD_YEN;
+    return timing.REWARD_YEN;
+  }
+
+  /* The next 500-yen slot mark above the displayed fare. Timing
+   * marks rest the slot, so they are skipped while the timing
+   * event is on. */
   function nextSlotMark(nowMs) {
     var f = fares(nowMs);
     if (!f) return SLOT_STEP_YEN * 2;
     var mark = Math.floor(f.tokyo / SLOT_STEP_YEN) * SLOT_STEP_YEN
       + SLOT_STEP_YEN;
-    while (shownSlotMarks[mark]) mark += SLOT_STEP_YEN;
+    while (shownSlotMarks[mark]
+        || (timingEnabled && mark % TIMING_STEP_YEN === 0)) {
+      mark += SLOT_STEP_YEN;
+    }
+    return mark;
+  }
+
+  /* The next 2,500-yen timing mark above the displayed fare, or
+   * null while the timing event is off. */
+  function nextTimingMark(nowMs) {
+    if (!timingEnabled) return null;
+    var f = fares(nowMs);
+    if (!f) return TIMING_STEP_YEN;
+    var mark = Math.floor(f.tokyo / TIMING_STEP_YEN) * TIMING_STEP_YEN
+      + TIMING_STEP_YEN;
+    while (shownTimingMarks[mark]) mark += TIMING_STEP_YEN;
     return mark;
   }
 
@@ -414,10 +479,13 @@ function createTrip(opts) {
       distanceMeters: f.snap.tokyo.distanceMeters,
       elapsedSeconds: trip.startedAtMs
         ? Math.max(0, (endMs - trip.startedAtMs) / 1000) : 0,
-      fareBeforeSlotYen: f.tokyo + slotDiscountYen,
+      fareBeforeSlotYen: f.tokyo + slotDiscountYen + timingDiscountYen,
       slotWins: slotWins,
       slotSpins: slotSpins,
       slotDiscountYen: slotDiscountYen,
+      timingWins: timingWins,
+      timingEvents: timingEvents,
+      timingDiscountYen: timingDiscountYen,
       geisha: trip.geisha,
       yoyaku: trip.yoyaku,
       shogai: trip.shogai,
@@ -482,10 +550,13 @@ function createTrip(opts) {
       slotDiscountYen: slotDiscountYen,
       slotWins: slotWins,
       slotSpins: slotSpins,
+      timingDiscountYen: timingDiscountYen,
+      timingWins: timingWins,
       level: 1 + Math.floor(trip.combo / 5),
       lastFareUpAtMs: trip.lastFareUpAtMs,
       nextMilestone: nextMilestone(nowMs),
-      nextSlotMark: nextSlotMark(nowMs)
+      nextSlotMark: nextSlotMark(nowMs),
+      nextTimingMark: nextTimingMark(nowMs)
     };
   }
 
@@ -496,10 +567,13 @@ function createTrip(opts) {
     pressBottom: pressBottom,
     cycleCity: cycleCity,
     setSlotEnabled: function (on) { slotEnabled = !!on; },
+    setTimingEnabled: function (on) { timingEnabled = !!on; },
+    bankTimingSuccess: bankTimingSuccess,
     sample: sample,
     poll: poll,
     nextMilestone: nextMilestone,
     nextSlotMark: nextSlotMark,
+    nextTimingMark: nextTimingMark,
     result: result,
     view: view,
     reset: reset
@@ -512,6 +586,7 @@ module.exports = {
   SLOT_STEP_YEN: SLOT_STEP_YEN,
   REVIVAL_STEP_YEN: REVIVAL_STEP_YEN,
   SLOT_DISCOUNT_CAP_RATE: SLOT_DISCOUNT_CAP_RATE,
+  TIMING_STEP_YEN: TIMING_STEP_YEN,
   createTrip: createTrip,
   demoSpeed: demoSpeed,
   modeLampLabel: modeLampLabel,
