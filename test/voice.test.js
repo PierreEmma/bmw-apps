@@ -64,9 +64,9 @@ assert.strictEqual(voice.pick('payComm', function () { return 0.99; }),
 assert.ok(clips.clips.voice_anthem_soft, 'anthem soft');
 assert.ok(clips.clips.voice_anthem_on, 'anthem on');
 assert.ok(clips.pcm.voice_anthem, 'anthem pcm');
-assert.ok(clips.clips.voice_anthem_on.ms > 4000 &&
-  clips.clips.voice_anthem_on.ms < 6500,
-  'anthem about five seconds: ' + clips.clips.voice_anthem_on.ms);
+assert.ok(clips.clips.voice_anthem_on.ms > 8000 &&
+  clips.clips.voice_anthem_on.ms < 10500,
+  'anthem about nine seconds: ' + clips.clips.voice_anthem_on.ms);
 assert.ok(!/masa|梨々花/i.test(clips.texts.voice_anthem),
   'no forbidden name in anthem text');
 

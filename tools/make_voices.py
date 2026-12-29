@@ -73,9 +73,10 @@ LEVELS = [("soft", 0.16), ("on", 0.45)]  # peak, like make_sounds.py
 # Communist-mode hired fanfare (voice_anthem): the opening phrase
 # of the Soviet anthem melody (Alexander Alexandrov, died 1946 -
 # melody out of copyright; no lyrics used), synthesized here as
-# solemn brass - trumpets over low brass, generous echo. In
-# B-flat: F Bb F G A | D (5 1' 5 6 7 3), then the answering
-# G F Eb F Bb resolve, about five seconds.
+# a solemn orchestra. C major, 80 BPM, score rhythm: a short
+# pickup G, a long held C, then G A B E | E A G F G and a long
+# final C (scale degrees 5 1' 5 6 7 3 3 6 5 4 5 1'), over the
+# C -> Em -> F -> C harmony, about nine seconds with hall echo.
 ANTHEM_KEY = "voice_anthem"
 ANTHEM_TEXT = "(instrumental brass: anthem opening phrase, no lyrics)"
 
@@ -230,43 +231,132 @@ def fanfare(notes):
     return buf
 
 
-def anthem_samples():
-    """Solemn brass opening phrase, melody as written above.
+def _orch_note(buf, start, dur, freq, gain, profile, attack=0.04,
+               vibrato=0.003, detune=0.0):
+    """Add one brass/orchestra note into buf (mono float samples).
 
-    Each melody note gets a trumpet layer, a harmony note a third
-    or fifth below, and low brass an octave-plus under, so it
-    lands like a full band rather than a solo synth. fanfare()
-    supplies the harmonic stack, vibrato and echo.
+    profile: harmonic amplitudes for partials 1..n. Trumpets get a
+    bright stack and a quick attack, horns a mellow stack and a
+    slow swell, low brass a dark stack. Vibrato fades in late so
+    short notes stay plain and held notes sing.
     """
-    # (start_s, dur_s, melody_hz, harmony_hz, bass_hz)
-    phrase = [
-        (0.00, 0.72, 349.23, 293.66, 116.54),   # F4  (D4, Bb2)
-        (0.72, 1.28, 466.16, 349.23, 116.54),   # Bb4 (F4, Bb2)
-        (2.00, 0.52, 349.23, 293.66, 174.61),   # F4  (D4, F3)
-        (2.52, 0.52, 392.00, 311.13, 155.56),   # G4  (Eb4, Eb3)
-        (3.04, 0.52, 440.00, 349.23, 174.61),   # A4  (F4, F3)
-        (3.56, 1.35, 293.66, 233.08, 116.54),   # D4  (Bb3, Bb2)
-    ]
-    notes = []
-    for start, dur, mel, har, bass in phrase:
-        notes.append((start, dur, mel, 0.50))
-        notes.append((start, dur, mel * 2, 0.10))    # trumpet octave sheen
-        notes.append((start, dur, har, 0.30))
-        notes.append((start, dur, bass, 0.42))       # low brass
-        notes.append((start, dur, bass / 2, 0.22))   # sub octave
-    samples = fanfare(notes)
-    # Extra hall: two more decaying taps on top of fanfare's echo.
-    dry = list(samples)
-    extra = int(0.45 * PCM_RATE)
-    samples = samples + [0.0] * extra
-    for delay_s, amp in [(0.34, 0.16), (0.52, 0.09)]:
-        d = int(delay_s * PCM_RATE)
-        for i in range(d, len(samples)):
-            if i - d < len(dry):
-                samples[i] += amp * dry[i - d]
-    peak = max(abs(x) for x in samples) or 1
-    return [x / peak * 0.9 for x in samples]
+    import math
+    n0 = int(start * PCM_RATE)
+    n1 = min(len(buf), int((start + dur) * PCM_RATE))
+    if n1 <= n0:
+        return
+    phase = 0.0
+    for i in range(n0, n1):
+        t = (i - n0) / PCM_RATE
+        att = min(1.0, t / attack)
+        att = att * att * (3.0 - 2.0 * att)          # smoothstep swell
+        rel = min(1.0, max(0.0, (dur - t) / 0.18))
+        env = att * rel * (0.72 + 0.28 * math.exp(-0.9 * t))
+        vib = 1.0 + vibrato * min(1.0, max(0.0, (t - 0.25) / 0.6)) * \
+            math.sin(2 * math.pi * 4.8 * t)
+        phase += 2 * math.pi * freq * (1.0 + detune) * vib / PCM_RATE
+        tone = 0.0
+        for mult, amp in enumerate(profile, 1):
+            tone += amp * math.sin(mult * phase)
+        buf[i] += gain * env * tone
 
+
+def _timpani(buf, start, freq, gain):
+    """Timpani-style hit: pitched membrane thump plus skin noise."""
+    import math
+    import random
+    rng = random.Random(int(start * 1000) + 7)
+    n0 = int(start * PCM_RATE)
+    dur = 1.1
+    n1 = min(len(buf), int((start + dur) * PCM_RATE))
+    phase = 0.0
+    for i in range(n0, n1):
+        t = (i - n0) / PCM_RATE
+        # Membrane pitch sags a little as it decays.
+        f = freq * (1.0 + 0.06 * math.exp(-9.0 * t))
+        phase += 2 * math.pi * f / PCM_RATE
+        env = math.exp(-3.4 * t) * min(1.0, t / 0.006)
+        tone = (math.sin(phase) + 0.55 * math.sin(1.5 * phase)
+                + 0.3 * math.sin(2.0 * phase)
+                + 0.16 * math.sin(2.44 * phase))
+        noise = (rng.random() * 2.0 - 1.0) * math.exp(-26.0 * t) * 0.5
+        buf[i] += gain * env * (tone + noise)
+
+
+def anthem_samples():
+    """Opening phrase of the anthem, orchestra style, ~9 s.
+
+    C major at 80 BPM (beat = 0.75 s). Melody (start beat, length
+    in beats, Hz): short pickup G4, long C5, G4 A4 B4, held E4,
+    then E4 A4 G4 F4 G4 into a long final C5. Trumpets carry the
+    melody (with a quiet octave sheen), horns double it an octave
+    down and hold the chord pads, low brass plays the roots, and
+    timpani marks the big arrivals. Harmony: C -> Em -> F -> C.
+    """
+    beat = 60.0 / 80.0
+    # Note frequencies (equal temperament).
+    C3, E3, F3, G3 = 130.81, 164.81, 174.61, 196.00
+    C4, E4, F4, G4, A4, B4, C5 = (261.63, 329.63, 349.23, 392.00,
+                                   440.00, 493.88, 523.25)
+    # (start beat, beats, melody Hz, chord pad Hz list, bass Hz)
+    phrase = [
+        (0.0, 0.5, G4, [C4, E4], C3 / 2),        # pickup, C
+        (0.5, 2.0, C5, [E4, G4], C3 / 2),        # long C
+        (2.5, 0.5, G4, [E4, B4 / 2], E3 / 2),    # Em
+        (3.0, 0.5, A4, [E4, B4 / 2], E3 / 2),
+        (3.5, 1.0, B4, [E4, G4], E3 / 2),
+        (4.5, 1.5, E4, [G4, B4], E3 / 2),        # held E
+        (6.0, 0.5, E4, [F4, A4], F3 / 2),        # F
+        (6.5, 0.5, A4, [F4, C5], F3 / 2),
+        (7.0, 0.5, G4, [F4, A4], F3 / 2),
+        (7.5, 0.5, F4, [A4, C5], F3 / 2),
+        (8.0, 1.0, G4, [E4, G4], C3 / 2),        # back to C
+        (9.0, 2.5, C5, [E4, G4], C3 / 2),        # long final C
+    ]
+    trumpet = [1.0, 0.72, 0.5, 0.34, 0.22, 0.14, 0.09, 0.05]
+    horn = [1.0, 0.45, 0.2, 0.09, 0.04]
+    low = [1.0, 0.5, 0.24, 0.1]
+    total = (11.5 * beat) + 1.0                    # phrase + hall tail
+    buf = [0.0] * int(total * PCM_RATE)
+    for start_b, beats, mel, pad, bass in phrase:
+        start = start_b * beat
+        dur = beats * beat + 0.06                  # slight legato overlap
+        # Gentle crescendo across the phrase.
+        swell = 0.82 + 0.3 * (start_b / 11.5)
+        # Trumpets: melody, a detuned partner, quiet octave sheen.
+        _orch_note(buf, start, dur, mel, 0.34 * swell, trumpet,
+                   attack=0.035)
+        _orch_note(buf, start, dur, mel, 0.2 * swell, trumpet,
+                   attack=0.05, detune=0.0018)
+        _orch_note(buf, start, dur, mel * 2, 0.07 * swell, trumpet,
+                   attack=0.04)
+        # Horns: melody an octave down plus the chord pad.
+        _orch_note(buf, start, dur, mel / 2, 0.26 * swell, horn,
+                   attack=0.09)
+        for tone_hz in pad:
+            _orch_note(buf, start, dur, tone_hz / 2, 0.13 * swell,
+                       horn, attack=0.12)
+        # Low brass: root and its octave.
+        _orch_note(buf, start, dur, bass, 0.34 * swell, low,
+                   attack=0.06, vibrato=0.0015)
+        _orch_note(buf, start, dur, bass * 2, 0.16 * swell, low,
+                   attack=0.06, vibrato=0.0015)
+    # Timpani on the arrivals: pickup, long C, held E, final C.
+    for start_b, freq, gain in [(0.0, C3, 0.5), (0.5, C3, 0.62),
+                                (4.5, E3, 0.5), (9.0, C3, 0.72)]:
+        _timpani(buf, start_b * beat, freq, gain)
+    # Hall reverb: feedback-style decaying taps, longer than the
+    # cabin echo fanfare() uses, lowpassed by averaging neighbours
+    # so the tail darkens instead of ringing metallically.
+    dry = list(buf)
+    for delay_s, amp in [(0.11, 0.3), (0.23, 0.24), (0.37, 0.18),
+                         (0.55, 0.13), (0.79, 0.09), (1.1, 0.05)]:
+        d = int(delay_s * PCM_RATE)
+        for i in range(d, len(buf) - 1):
+            if i - d < len(dry):
+                buf[i] += amp * 0.5 * (dry[i - d] + dry[i - d + 1])
+    peak = max(abs(x) for x in buf) or 1
+    return [x / peak * 0.9 for x in buf]
 
 def jingle_samples():
     """Arrival jingle: bright brass call, announcement, reprise.
