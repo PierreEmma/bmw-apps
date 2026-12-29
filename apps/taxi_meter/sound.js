@@ -118,6 +118,12 @@ function clipForJingle(level) {
   if (level !== 'soft' && level !== 'on') return null;
   return 'voice_jingle_' + level;
 }
+/* Communist-mode hired fanfare: solemn brass anthem phrase
+ * (voice_anthem clip, synthesized in tools/make_voices.py). */
+function clipForAnthem(level) {
+  if (level !== 'soft' && level !== 'on') return null;
+  return 'voice_anthem_' + level;
+}
 /* Random voice line for hired/pay (voice.js owns the weights). */
 var voiceMod = require('./voice');
 function clipForVoice(kind, level, random) {
@@ -376,6 +382,12 @@ function createSound(signals, log, opts) {
       var key = clipForJingle(level);
       if (key) start(key, true, true);
     },
+    /* Anthem fanfare: queued like a cut-in, never dropped; the
+     * hired voice line queues behind it. */
+    anthem: function (level) {
+      var key = clipForAnthem(level);
+      if (key) start(key, true, true);
+    },
     /* Voice line: queued like a cut-in so it lands after the
      * settlement fanfare instead of stacking on it. */
     voice: function (kind, level, random) {
@@ -422,5 +434,6 @@ module.exports = {
   clipForTiming: clipForTiming,
   clipForPay: clipForPay,
   clipForJingle: clipForJingle,
+  clipForAnthem: clipForAnthem,
   clipForVoice: clipForVoice
 };

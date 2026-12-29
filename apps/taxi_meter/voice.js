@@ -29,6 +29,17 @@ var LINES = {
     { key: 'voice_pay2', weight: 1 },
     { key: 'voice_pay3', weight: 1 },    // French
     { key: 'voice_pay4', weight: 1 }
+  ],
+  /* Communist mode lines, same mechanism, plan-flavoured. */
+  startComm: [
+    { key: 'voice_startcomm1', weight: 1 },
+    { key: 'voice_startcomm2', weight: 1 },
+    { key: 'voice_startcomm3', weight: 1 },
+    { key: 'voice_startcomm4', weight: 1 }
+  ],
+  payComm: [
+    { key: 'voice_paycomm1', weight: 1 },
+    { key: 'voice_paycomm2', weight: 1 }
   ]
 };
 

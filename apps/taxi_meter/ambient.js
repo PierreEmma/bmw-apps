@@ -68,6 +68,7 @@ function createAmbient(signals, log) {
   var proxyNative = null, proxyLegacy = null;
   var busy = false, want = null, lastWriteAt = -Infinity, timer = null;
   var cycling = false, cycleTimer = null, cycleSlot = 1;
+  var palette = null; // optional slot subset to cycle (communist red/gold)
   var started = false;
 
   function available() {
@@ -161,22 +162,34 @@ function createAmbient(signals, log) {
     }
   }
 
-  /* Cycle the colour slots while on; stop() puts the driver's own back. */
-  function setCycling(on) {
-    if (on === cycling) return;
+  /* Cycle the colour slots while on; stop() puts the driver's own
+   * back. `slots` optionally restricts the cycle to a palette
+   * subset (communist mode alternates two slots instead of
+   * running the whole rainbow); changing the palette mid-cycle
+   * restarts the cycle on the new subset. */
+  function setCycling(on, slots) {
+    var nextPalette = on && slots && slots.length ? slots.slice() : null;
+    var samePalette = JSON.stringify(nextPalette) === JSON.stringify(palette);
+    if (on === cycling && samePalette) return;
+    if (cycleTimer) clearInterval(cycleTimer);
+    cycleTimer = null;
+    palette = nextPalette;
     cycling = on;
     if (on) {
-      cycleSlot = slot || 1;
+      cycleSlot = palette ? palette[0] : (slot || 1);
       var step = function () {
-        cycleSlot = cycleSlot % SLOTS + 1;
-        write(cycleSlot, 'dopamine cycle');
+        if (palette) {
+          var i = palette.indexOf(cycleSlot);
+          cycleSlot = palette[(i + 1) % palette.length];
+        } else {
+          cycleSlot = cycleSlot % SLOTS + 1;
+        }
+        write(cycleSlot, palette ? 'palette cycle' : 'dopamine cycle');
       };
       step();
       cycleTimer = setInterval(step, 2000);
       if (cycleTimer.unref) cycleTimer.unref();
     } else {
-      if (cycleTimer) clearInterval(cycleTimer);
-      cycleTimer = null;
       restore();
     }
   }
@@ -200,7 +213,7 @@ function createAmbient(signals, log) {
     restore: restore,
     available: available,
     state: function () {
-      return { native: native, active: active, slot: slot, own: own, cycling: cycling };
+      return { native: native, active: active, slot: slot, own: own, cycling: cycling, palette: palette };
     }
   };
 }

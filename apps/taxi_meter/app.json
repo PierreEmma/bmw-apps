@@ -1,5 +1,5 @@
 {
-  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, separate distance and low-speed-time gauges, plus a dopamine mode with fare cut-ins, a slot machine every 500 yen (hyper chance third-reel respin on a 77x miss) that can discount the fare, a controller timing event at every 2,500 yen mark instead of the slot spin there (press / turn right / turn left / tilt up / down / right the iDrive knob in time; a wrong input fails the try at once, revival try on a miss) for a small discount, random voice lines when hired, an airline-style arrival jingle at settlement, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present), cabin ambient-light cycling and a settlement result screen",
+  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, separate distance and low-speed-time gauges, plus dopamine and communist modes (rainbow cut-ins, or a deep-red and gold face with plan-flavoured words, a ration lottery and a solemn brass anthem phrase when hired) with fare cut-ins, a slot machine every 500 yen (hyper chance third-reel respin on a 77x miss) that can discount the fare, a controller timing event at every 2,500 yen mark instead of the slot spin there (press / turn right / turn left / tilt up / down / right the iDrive knob in time; a wrong input fails the try at once, revival try on a miss) for a small discount, random voice lines when hired, an airline-style arrival jingle at settlement, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present), cabin ambient-light cycling and a settlement result screen",
   "id": "taxi_meter",
   "loggingId": "OA9E",
   "mguHmi": [
@@ -68,6 +68,10 @@
         [
           "dopa",
           "Dopamine (rainbow + cut-ins)"
+        ],
+        [
+          "communist",
+          "Communist (red + gold, ration lottery)"
         ]
       ],
       "type": "choice"
@@ -75,13 +79,13 @@
     {
       "default": true,
       "key": "ambientLed",
-      "label": "Cabin LED follows dopamine mode",
+      "label": "Cabin LED follows dopamine / communist mode",
       "type": "bool"
     },
     {
       "default": "on",
       "key": "screenFlash",
-      "label": "Screen flash (dopamine mode)",
+      "label": "Screen flash (dopamine / communist mode)",
       "options": [
         [
           "off",
@@ -101,7 +105,7 @@
     {
       "default": "on",
       "key": "sound",
-      "label": "Sound (dopamine mode)",
+      "label": "Sound (dopamine / communist mode)",
       "options": [
         [
           "off",
@@ -121,7 +125,7 @@
     {
       "default": "auto",
       "key": "soundChannel",
-      "label": "Sound channel (dopamine mode)",
+      "label": "Sound channel (dopamine / communist mode)",
       "options": [
         [
           "auto",
@@ -145,25 +149,25 @@
     {
       "default": true,
       "key": "slotMachine",
-      "label": "Slot machine every 500 yen (dopamine mode)",
+      "label": "Slot machine every 500 yen (dopamine / communist mode)",
       "type": "bool"
     },
     {
       "default": true,
       "key": "timingEvent",
-      "label": "Timing event every 2,500 yen (dopamine mode)",
+      "label": "Timing event every 2,500 yen (dopamine / communist mode)",
       "type": "bool"
     },
     {
       "default": true,
       "key": "voiceLines",
-      "label": "Voice lines (dopamine mode)",
+      "label": "Voice lines (dopamine / communist mode)",
       "type": "bool"
     },
     {
       "default": true,
       "key": "settlementJingle",
-      "label": "Settlement jingle (dopamine mode)",
+      "label": "Settlement jingle (dopamine / communist mode)",
       "type": "bool"
     },
     {
@@ -344,5 +348,5 @@
   },
   "title": "Taxi Meter",
   "vendor": "custom",
-  "version": "0.6.1"
+  "version": "0.7.0"
 }

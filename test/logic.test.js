@@ -342,6 +342,24 @@ assert.strictEqual(logic.modeLampLabel('tokyo', false), '賃走');
 assert.strictEqual(logic.modeLampLabel('paris', true), null);
 assert.strictEqual(logic.modeLampLabel('nyc', false), null);
 
+/* Communist mode: 同志 lamp, plan-flavoured cut-ins at the same
+ * marks, dopamine words untouched. */
+assert.strictEqual(logic.modeLampLabel('tokyo', 'communist'), '同志');
+assert.strictEqual(logic.modeLampLabel('tokyo', 'dopa'), '珍走');
+assert.strictEqual(logic.modeLampLabel('tokyo', 'yazaki'), '賃走');
+assert.strictEqual(logic.modeLampLabel('paris', 'communist'), null);
+assert.strictEqual(logic.milestoneFor('communist', 1000).text, '計画開始!!');
+assert.strictEqual(logic.milestoneFor('communist', 2500).text, '五カ年計画 順調!!');
+assert.strictEqual(logic.milestoneFor('communist', 5000).text, '生産目標 達成!!');
+assert.strictEqual(logic.milestoneFor('communist', 7500).text, '同志、限界突破!!');
+assert.strictEqual(logic.milestoneFor('communist', 10000).text, '大躍進!!');
+assert.strictEqual(logic.milestoneFor('dopa', 2500).text, '突入!!');
+assert.strictEqual(logic.milestoneFor('communist', 1500), null);
+assert.deepStrictEqual(
+  logic.MILESTONES_COMMUNIST.map(function (m) { return m.at; }),
+  logic.MILESTONES.map(function (m) { return m.at; }),
+  'communist cut-ins fire at the dopamine marks');
+
 
 /* Hyper chance win: 775 at a plain mark, third reel respins to
  * 777 and banks the discount; no revival off 2,500 marks. */

@@ -53,7 +53,11 @@ CHARS = ('賃走運空車実支払高速早朝割障予約経由地迎円東京�
          # timing event: commands, success, next-event strip
          '押せ右左に成功タイミングイベントコントローラもう'
          # timing event tilt commands
-         '上下倒')
+         '上下倒'
+         # communist mode: lamp, buttons, cut-ins, ration lottery,
+         # command event, ration statement
+         '、あしつとなカ五令任再別務同夜失始完定帯平年待志抽指敗明標'
+         '機決深特生産申画目等細給継総計調請躍連進達配開順')
 SIZES = (24, 26, 32, 36, 46, 52, 64)
 ATLAS_W = 1024
 

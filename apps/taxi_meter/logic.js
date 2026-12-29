@@ -24,6 +24,27 @@ var MILESTONES = [
   { at: 10000, text: '万超え', latin: ' LEGEND!!', bg: '#b8860b', bg2: '#ffee00', slot: 5 }
 ];
 
+/* Communist mode cut-ins: same marks and mechanics as dopamine,
+ * deep-red / gold bands and plan-flavoured words. Generic red and
+ * gold styling only - no real party or state emblems. */
+var MILESTONES_COMMUNIST = [
+  { at: 1000, text: '計画開始!!', latin: '', bg: '#8f0f14', bg2: '#d4af37', slot: 1 },
+  { at: 2500, text: '五カ年計画 順調!!', latin: '', bg: '#a81218', bg2: '#ffd76a', slot: 1 },
+  { at: 5000, text: '生産目標 達成!!', latin: '', bg: '#7a0a10', bg2: '#d4af37', slot: 5 },
+  { at: 7500, text: '同志、限界突破!!', latin: '', bg: '#5c060a', bg2: '#e05548', slot: 1 },
+  { at: 10000, text: '大躍進!!', latin: '', bg: '#8f0f14', bg2: '#ffee00', slot: 5 }
+];
+
+/* The cut-in shown for a mark in a meter style ('dopa' default,
+ * 'communist' for the red face); null off-milestone. */
+function milestoneFor(style, at) {
+  var list = style === 'communist' ? MILESTONES_COMMUNIST : MILESTONES;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].at === at) return list[i];
+  }
+  return null;
+}
+
 /* The slot machine spins at every 500 yen mark the displayed fare
  * crosses (1,000 / 1,500 / 2,000 / ...), not only on cut-ins; a
  * mark that is also a cut-in milestone carries the spin inside
@@ -61,11 +82,13 @@ function demoSpeed(elapsedSeconds) {
 }
 
 /* The top-left lamp: 賃走 on the Yazaki face, 珍走 in dopamine
- * mode (a pun the owner asked for). Tokyo only; other cities show
- * their tarif/rate text instead. */
-function modeLampLabel(city, dopamine) {
+ * mode (a pun the owner asked for), 同志 in communist mode.
+ * Accepts the style name, or the old boolean (true = dopamine).
+ * Tokyo only; other cities show their tarif/rate text instead. */
+function modeLampLabel(city, style) {
   if (city !== 'tokyo') return null;
-  return dopamine ? '珍走' : '賃走';
+  if (style === 'communist') return '同志';
+  return style === 'dopa' || style === true ? '珍走' : '賃走';
 }
 
 function fmtYen(n) {
@@ -583,6 +606,8 @@ function createTrip(opts) {
 module.exports = {
   CITIES: CITIES,
   MILESTONES: MILESTONES,
+  MILESTONES_COMMUNIST: MILESTONES_COMMUNIST,
+  milestoneFor: milestoneFor,
   SLOT_STEP_YEN: SLOT_STEP_YEN,
   REVIVAL_STEP_YEN: REVIVAL_STEP_YEN,
   SLOT_DISCOUNT_CAP_RATE: SLOT_DISCOUNT_CAP_RATE,

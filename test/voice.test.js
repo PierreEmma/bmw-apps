@@ -5,8 +5,8 @@ var clips = require('../apps/taxi_meter/voice_clips');
 
 /* Every line has both loudness clips and mix PCM, and the texts
  * carry no names that must stay out of public material. */
-['start', 'pay'].forEach(function (kind) {
-  assert.ok(voice.LINES[kind].length >= 4, kind + ' lines');
+['start', 'pay', 'startComm', 'payComm'].forEach(function (kind) {
+  assert.ok(voice.LINES[kind].length >= 2, kind + ' lines');
   voice.LINES[kind].forEach(function (line) {
     assert.ok(clips.clips[line.key + '_soft'], line.key + ' soft');
     assert.ok(clips.clips[line.key + '_on'], line.key + ' on');
@@ -52,5 +52,22 @@ assert.ok(clips.clips.voice_jingle_on.ms > 12000 &&
   'jingle about 15 s: ' + clips.clips.voice_jingle_on.ms);
 assert.ok(!/low fares|masa|梨々花/i.test(clips.texts.voice_jingle),
   'jingle wording is original');
+
+/* Communist lines pick from their own pool. */
+assert.strictEqual(voice.pick('startComm', function () { return 0; }),
+  'voice_startcomm1');
+assert.strictEqual(voice.pick('payComm', function () { return 0.99; }),
+  'voice_paycomm2');
+
+/* Anthem fanfare: both loudness clips + mix PCM, 4-6 s,
+ * instrumental (no lyrics in the text entry). */
+assert.ok(clips.clips.voice_anthem_soft, 'anthem soft');
+assert.ok(clips.clips.voice_anthem_on, 'anthem on');
+assert.ok(clips.pcm.voice_anthem, 'anthem pcm');
+assert.ok(clips.clips.voice_anthem_on.ms > 4000 &&
+  clips.clips.voice_anthem_on.ms < 6500,
+  'anthem about five seconds: ' + clips.clips.voice_anthem_on.ms);
+assert.ok(!/masa|梨々花/i.test(clips.texts.voice_anthem),
+  'no forbidden name in anthem text');
 
 console.log('all voice tests passed');

@@ -54,6 +54,13 @@ LINES = [
     ("voice_pay2", "ja", "お疲れさまでした。忘れ物にご注意ください。"),
     ("voice_pay3", "fr", "Merci beaucoup ! À bientôt !"),
     ("voice_pay4", "ja", "大当たりでしたか？また珍走しましょう！"),
+    # Communist mode lines (voice.js startComm / payComm).
+    ("voice_startcomm1", "ja", "同志、ご乗車ありがとうございます。平等に参りましょう。"),
+    ("voice_startcomm2", "ja", "計画通り運行します。安心してお任せください。"),
+    ("voice_startcomm3", "ja", "全ての同志に、平等な運賃を。出発します！"),
+    ("voice_startcomm4", "ja", "配給抽選の準備はできていますか？出発！"),
+    ("voice_paycomm1", "ja", "配給完了です。同志、ありがとうございました。"),
+    ("voice_paycomm2", "ja", "計画は達成されました。またのご乗車を。"),
 ]
 
 LEVELS = [("soft", 0.16), ("on", 0.45)]  # peak, like make_sounds.py
@@ -63,6 +70,15 @@ LEVELS = [("soft", 0.16), ("on", 0.45)]  # peak, like make_sounds.py
 # with original wording, and a short closing chime. Inspired by the
 # airline arrival-jingle format only - no airline audio or melody
 # is used or reproduced.
+# Communist-mode hired fanfare (voice_anthem): the opening phrase
+# of the Soviet anthem melody (Alexander Alexandrov, died 1946 -
+# melody out of copyright; no lyrics used), synthesized here as
+# solemn brass - trumpets over low brass, generous echo. In
+# B-flat: F Bb F G A | D (5 1' 5 6 7 3), then the answering
+# G F Eb F Bb resolve, about five seconds.
+ANTHEM_KEY = "voice_anthem"
+ANTHEM_TEXT = "(instrumental brass: anthem opening phrase, no lyrics)"
+
 JINGLE_KEY = "voice_jingle"
 JINGLE_TEXT = ("Thank you for riding with us. Last year, over "
                "ninety percent of our rides arrived on time. We "
@@ -214,6 +230,44 @@ def fanfare(notes):
     return buf
 
 
+def anthem_samples():
+    """Solemn brass opening phrase, melody as written above.
+
+    Each melody note gets a trumpet layer, a harmony note a third
+    or fifth below, and low brass an octave-plus under, so it
+    lands like a full band rather than a solo synth. fanfare()
+    supplies the harmonic stack, vibrato and echo.
+    """
+    # (start_s, dur_s, melody_hz, harmony_hz, bass_hz)
+    phrase = [
+        (0.00, 0.72, 349.23, 293.66, 116.54),   # F4  (D4, Bb2)
+        (0.72, 1.28, 466.16, 349.23, 116.54),   # Bb4 (F4, Bb2)
+        (2.00, 0.52, 349.23, 293.66, 174.61),   # F4  (D4, F3)
+        (2.52, 0.52, 392.00, 311.13, 155.56),   # G4  (Eb4, Eb3)
+        (3.04, 0.52, 440.00, 349.23, 174.61),   # A4  (F4, F3)
+        (3.56, 1.35, 293.66, 233.08, 116.54),   # D4  (Bb3, Bb2)
+    ]
+    notes = []
+    for start, dur, mel, har, bass in phrase:
+        notes.append((start, dur, mel, 0.50))
+        notes.append((start, dur, mel * 2, 0.10))    # trumpet octave sheen
+        notes.append((start, dur, har, 0.30))
+        notes.append((start, dur, bass, 0.42))       # low brass
+        notes.append((start, dur, bass / 2, 0.22))   # sub octave
+    samples = fanfare(notes)
+    # Extra hall: two more decaying taps on top of fanfare's echo.
+    dry = list(samples)
+    extra = int(0.45 * PCM_RATE)
+    samples = samples + [0.0] * extra
+    for delay_s, amp in [(0.34, 0.16), (0.52, 0.09)]:
+        d = int(delay_s * PCM_RATE)
+        for i in range(d, len(samples)):
+            if i - d < len(dry):
+                samples[i] += amp * dry[i - d]
+    peak = max(abs(x) for x in samples) or 1
+    return [x / peak * 0.9 for x in samples]
+
+
 def jingle_samples():
     """Arrival jingle: bright brass call, announcement, reprise.
 
@@ -256,6 +310,7 @@ def main():
     entries = [(key, decode_mono(synthesize(key, lang, text)), text)
                for key, lang, text in LINES]
     entries.append((JINGLE_KEY, jingle_samples(), JINGLE_TEXT))
+    entries.append((ANTHEM_KEY, anthem_samples(), ANTHEM_TEXT))
     for key, samples, text in entries:
         ms = int(len(samples) / PCM_RATE * 1000)
         for level, peak in LEVELS:

@@ -10,7 +10,7 @@ BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https:/
 
 | アプリ | 説明 | バージョン |
 |---|---|---|
-| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・NYCの3都市運賃、矢崎風／ドパガキの2画面 | 0.6.1 |
+| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・NYCの3都市運賃、矢崎風／ドパガキ／共産主義の3画面 | 0.7.0 |
 | **CarTV 日本語版**（`av_cartv`） | CarTVに日本語字形を追加し、Jellyfin等の日本語タイトルを表示 | 0.3.5 |
 | **RideTube 日本語版**（`jap_ridetube`） | RideTubeに日本語字形を追加し、日本語の動画タイトルを表示 | 0.7.5 |
 
@@ -32,7 +32,7 @@ BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https:/
 
 ## Taxi Meter
 
-車速信号（`Vehicle2.statusCarSpeed2`、読み取り専用）を積分して走行距離を出し、タクシー運賃を表示するアプリです。実物の矢崎TD II-66系メーターを模した画面と、派手な「ドパガキモード」の2画面を設定で切り替えられます。
+車速信号（`Vehicle2.statusCarSpeed2`、読み取り専用）を積分して走行距離を出し、タクシー運賃を表示するアプリです。実物の矢崎TD II-66系メーターを模した画面、派手な「ドパガキモード」、深紅と金の「共産主義モード」の3画面を設定で切り替えられます。
 
 ### 画面 / Screens
 
@@ -40,6 +40,11 @@ BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https:/
 |---|---|
 | ![矢崎モード](preview/taxi-tokyo.png) | ![ドパガキモード](preview/taxi-dopa.png) |
 | 実物合わせ。左上は「賃走」 | 虹色背景・コンボ表示。左上は「珍走」 |
+
+| 共産主義モード | 配給抽選 |
+|---|---|
+| ![共産主義モード](preview/taxi-communist.png) | ![配給抽選](preview/taxi-communist-slot.png) |
+| 深紅と金。左上は「同志」、運賃は「平等運賃」 | スロットは「配給抽選」、当たれば「配給決定!!」 |
 
 | スロット（リーチ） | 精算リザルト |
 |---|---|
@@ -87,6 +92,18 @@ Paris / NYC表示:
 - **車内LED連動** — アンビエントライトの色が周期的に変わり、カットインでフラッシュします。車両メニューと同じ経路で色を変えるので診断書き込みはしません。モードを切ると元の色に戻ります
 - **音** — 運賃加算でコイン音、カットインでファンファーレ、スロット回転音・リーチ／ハイパーチャンス煽り音・当選音、タイミングイベントの合図音・成功音・失敗音、精算ファンファーレ、実車／精算ボイス。効果音は自前合成、ボイスはTTS生成です
 
+### 共産主義モード / Communist mode
+
+設定 **Meter style** の **Communist** で切り替えます。ドパガキモードの仕組み（カットイン・スロット・タイミングイベント・フラッシュ・LED・音）はそのままに、見た目と文言だけが深紅と金基調に変わります。
+
+- **同志ランプ** — 左上は「同志」、運賃表示は「平等運賃」。ボタンは 待機中／運行中／配給、下段は 深夜／計画／平等／申請／中継地／配車 になります（操作は同じ）
+- **カットイン** — 計画開始!!（1,000円）/ 五カ年計画 順調!!（2,500円）/ 生産目標 達成!!（5,000円）/ 同志、限界突破!!（7,500円）/ 大躍進!!（10,000円）
+- **配給抽選** — スロットは「配給抽選」、当選は「配給決定!!」で割引は「平等割引」。ハイパーチャンスは「特別配給!!」、復活は「再申請!!」
+- **指令イベント** — タイミングイベントの指示は「押せ、同志!!」風になり、成功は「任務完了!!」、失敗は「任務失敗…」
+- **運行開始ファンファーレ** — 運行中ボタンを押すと、ソ連国歌（アレクサンドロフ作曲、旋律は著作権切れ・歌詞なし）の冒頭フレーズをブラス合成で流し、続いて「同志、ご乗車ありがとうございます。平等に参りましょう」等のセリフが流れます
+- **配給明細** — 精算リザルトは「配給明細」になり、最終額は「配給総額」です
+- **車内LED** — 虹色巡回ではなく2色の交互点滅になります（実際の色は車両のパレット次第）
+
 #### CarPlay音楽中でも音を出すには
 
 CarPlayが音を送っている間、車はアプリ用音声チャンネルをミュートします。そのため既定の **Sound channel: Auto** では、CarPlay音楽中は音楽そのものに効果音を混ぜ込む経路に切り替わります。これには車側で一度だけ準備が必要です。
@@ -104,15 +121,15 @@ CarPlayが音を送っている間、車はアプリ用音声チャンネルを�
 | 設定名 | 説明 | 既定 |
 |---|---|---|
 | City | 表示する都市（Tokyo / Paris / New York） | Tokyo |
-| Meter style | 矢崎モード／ドパガキモード | Dopamine |
-| Cabin LED follows dopamine mode | 車内LED連動のON/OFF | ON |
-| Screen flash (dopamine mode) | 画面フラッシュ（Off / On / Strong） | On |
-| Sound (dopamine mode) | 効果音（Off / Soft / On） | On |
-| Sound channel (dopamine mode) | 音の経路（Auto / CarPlay mix / Overlay / Interrupt） | Auto |
-| Slot machine every 500 yen (dopamine mode) | スロットのON/OFF | ON |
-| Timing event every 2,500 yen (dopamine mode) | タイミングイベントのON/OFF（OFFで2,500円節目はスロットに戻る） | ON |
-| Voice lines (dopamine mode) | 実車／精算ボイスのON/OFF | ON |
-| Settlement jingle (dopamine mode) | 精算時の到着アナウンス風ジングルのON/OFF | ON |
+| Meter style | 矢崎／ドパガキ／共産主義モード | Dopamine |
+| Cabin LED follows dopamine / communist mode | 車内LED連動のON/OFF | ON |
+| Screen flash (dopamine / communist mode) | 画面フラッシュ（Off / On / Strong） | On |
+| Sound (dopamine / communist mode) | 効果音（Off / Soft / On） | On |
+| Sound channel (dopamine / communist mode) | 音の経路（Auto / CarPlay mix / Overlay / Interrupt） | Auto |
+| Slot machine every 500 yen (dopamine / communist mode) | スロットのON/OFF | ON |
+| Timing event every 2,500 yen (dopamine / communist mode) | タイミングイベントのON/OFF（OFFで2,500円節目はスロットに戻る） | ON |
+| Voice lines (dopamine / communist mode) | 実車／精算ボイスのON/OFF | ON |
+| Settlement jingle (dopamine / communist mode) | 精算時の到着アナウンス風ジングルのON/OFF | ON |
 | Yen per euro / Yen per dollar | €/$換算レート | 173.7 / 161.9 |
 | Pickup fee (Tokyo) | 迎車・予約料金 | 500円 |
 | Colour theme / Screen layout / Renderer | 配色・レイアウト・描画方式 | — |
@@ -180,13 +197,13 @@ A personal collection of BMW iDrive 7 / 8 (MGU) apps for the [MGU Store](https:/
 
 | App | What it is | Version |
 |---|---|---|
-| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / NYC fare engines and two faces: a Yazaki TD II-66 replica and a rainbow "dopamine" mode | 0.6.1 |
+| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / NYC fare engines and three faces: a Yazaki TD II-66 replica, a rainbow "dopamine" mode and a deep-red-and-gold "communist" mode (ration lottery, plan-flavoured cut-ins, a solemn brass anthem phrase when hired) | 0.7.0 |
 | **CarTV — Japanese titles** (`av_cartv`) | CarTV with a Japanese glyph atlas so Japanese Jellyfin titles draw whole | 0.3.5 |
 | **RideTube — Japanese titles** (`jap_ridetube`) | RideTube with the same atlas for Japanese video titles | 0.7.5 |
 
 **Taxi Meter** integrates distance from the vehicle speed signal (read-only) and runs three city meters on the same drive: Tokyo (¥500 first km, +¥100 per 232 m, low-speed time charge, night surcharge, €/$ conversion), Paris (2026 tarifs A/B/C by Paris local time, horokilometric), and NYC yellow cab ($3.00 initial, $0.70 units, surcharges by NYC local time). Separate distance and low-speed-time gauges show progress to the next fare step. Pressing pay holds a settlement result panel until vacant.
 
-The dopamine face (default) adds cut-in bands at fare milestones, a three-reel slot machine every 500 yen (777 wins 10% off, capped at 20%, a hyper-chance third-reel respin on a 77x miss), a controller timing event at every 2,500-yen mark instead of the slot spin there (press / turn right / turn left / tilt up / down / right the iDrive knob within 4 seconds for 100 yen off; a wrong input fails the try at once, one revival try on a miss), random voice lines when hired and when paying, screen flashes, synthesized coin/fanfare sounds, and cabin ambient-light cycling through the car's own menu fields. During CarPlay audio the car mutes app audio channels, so sounds are mixed into the CarPlay music itself via the Equalizer DSP service when it is installed. The top-left lamp reads 珍走 instead of 賃走 in this mode.
+The dopamine face (default) adds cut-in bands at fare milestones, a three-reel slot machine every 500 yen (777 wins 10% off, capped at 20%, a hyper-chance third-reel respin on a 77x miss), a controller timing event at every 2,500-yen mark instead of the slot spin there (press / turn right / turn left / tilt up / down / right the iDrive knob within 4 seconds for 100 yen off; a wrong input fails the try at once, one revival try on a miss), random voice lines when hired and when paying, screen flashes, synthesized coin/fanfare sounds, and cabin ambient-light cycling through the car's own menu fields. During CarPlay audio the car mutes app audio channels, so sounds are mixed into the CarPlay music itself via the Equalizer DSP service when it is installed. The top-left lamp reads 珍走 instead of 賃走 in this mode. The communist face keeps the same machinery in deep red and gold: 同志 lamp, 平等運賃 fare window, 配給抽選 slot, 指令イベント timing commands, 配給明細 settlement, and a synthesized brass anthem opening phrase (Alexandrov melody, out of copyright, no lyrics) when hired.
 
 **Installing:** make sure the `cauliflowermossgrape/idrive7-apps` source is registered with `idrive7-renderd` + `mgu-inputgate` installed, delete the official `adivro-hub/cartv` / `JustAnotherPU/ridetube` sources from the Sources list entirely (leaving them, even disabled, pins component origin and blocks these versions), then add `PierreEmma/bmw-apps` on branch **main** and install. No internet is needed at runtime; BMW's `oap-sdk` is supplied by the Store on the car and is never committed.
 
