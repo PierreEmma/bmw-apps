@@ -59,6 +59,29 @@ var RESULT_HOLD_MS = 800;
 function isReach(reels) {
   return !!reels && reels[0] === '7' && reels[1] === '7';
 }
+
+/*
+ * Hyper chance: the first two reels land 7-7 and the third misses
+ * (7-7-5 and friends). After a short banner the third reel alone
+ * respins; landing 7 there still pays as 777. The respin is
+ * kinder than a full spin (1/3) because it only happens on the
+ * near miss the player just watched crawl past.
+ */
+var HYPER_CHANCE = 1 / 3;
+var HYPER_BANNER_MS = 700;
+var HYPER_SPIN_MS = 1200;
+
+function isHyperChance(reels) {
+  return isReach(reels) && reels[2] !== '7';
+}
+function hyperSpin(random, winChance) {
+  var chance = winChance == null ? HYPER_CHANCE : winChance;
+  if (random() < chance) return { win: true, reels: ['7', '7', '7'] };
+  var face = SYMBOLS[Math.floor(random() * SYMBOLS.length)
+    % SYMBOLS.length];
+  if (face === '7') face = '5';
+  return { win: false, reels: ['7', '7', face] };
+}
 function reelStopMs(reels) {
   return [REEL_STOP_MS[0], REEL_STOP_MS[1],
     isReach(reels) ? REACH_STOP_MS : REEL_STOP_MS[2]];
@@ -110,6 +133,57 @@ function bandMsWithRevival(reels, revivalReels) {
     : bandMs(reels);
 }
 
+/*
+ * Full timeline for one slot record as logic.js builds it:
+ * { reels, hyper: {reels}|null,
+ *   revival: { reels, hyper: {reels}|null }|null }
+ * A hyper chance can follow either spin (77x miss); a revival
+ * spin follows when the mark earns one and nothing has won yet,
+ * so a hyper miss at a 2,500-yen mark still gets its revival.
+ * All times are ms after the band starts. Each hyper entry is
+ * { bannerAt, spinAt, stopAt } for the third-reel respin.
+ */
+function hyperTiming(revealAt) {
+  var spinAt = revealAt + HYPER_BANNER_MS;
+  return { bannerAt: revealAt, spinAt: spinAt,
+    stopAt: spinAt + HYPER_SPIN_MS };
+}
+function timeline(record) {
+  var stops = reelStopMs(record.reels);
+  var revealAt = stops[2];
+  var hyper = record.hyper ? hyperTiming(revealAt) : null;
+  var afterFirst = hyper ? hyper.stopAt : revealAt;
+  var revival = null;
+  if (record.revival) {
+    var spinAt = afterFirst + REVIVAL_BANNER_MS;
+    var rstops = [
+      spinAt + REVIVAL_STOP_MS[0],
+      spinAt + REVIVAL_STOP_MS[1],
+      spinAt + (isReach(record.revival.reels)
+        ? REVIVAL_REACH_STOP_MS : REVIVAL_STOP_MS[2])
+    ];
+    revival = {
+      bannerAt: afterFirst,
+      spinAt: spinAt,
+      stops: rstops,
+      revealAt: rstops[2],
+      hyper: record.revival.hyper ? hyperTiming(rstops[2]) : null
+    };
+  }
+  var finalRevealAt = revival
+    ? (revival.hyper ? revival.hyper.stopAt : revival.revealAt)
+    : afterFirst;
+  return {
+    stops: stops,
+    revealAt: revealAt,
+    hyper: hyper,
+    revival: revival,
+    finalRevealAt: finalRevealAt,
+    bandMs: finalRevealAt + RESULT_HOLD_MS
+  };
+}
+function bandMsFor(record) { return timeline(record).bandMs; }
+
 module.exports = {
   WIN_CHANCE: WIN_CHANCE,
   DISCOUNT_RATE: DISCOUNT_RATE,
@@ -120,14 +194,21 @@ module.exports = {
   REVIVAL_BANNER_MS: REVIVAL_BANNER_MS,
   REVIVAL_STOP_MS: REVIVAL_STOP_MS,
   REVIVAL_REACH_STOP_MS: REVIVAL_REACH_STOP_MS,
+  HYPER_CHANCE: HYPER_CHANCE,
+  HYPER_BANNER_MS: HYPER_BANNER_MS,
+  HYPER_SPIN_MS: HYPER_SPIN_MS,
   discountFor: discountFor,
   spin: spin,
+  hyperSpin: hyperSpin,
   spinningFace: spinningFace,
   isReach: isReach,
+  isHyperChance: isHyperChance,
   reelStopMs: reelStopMs,
   revealMs: revealMs,
   bandMs: bandMs,
   reachActive: reachActive,
   revivalTiming: revivalTiming,
-  bandMsWithRevival: bandMsWithRevival
+  bandMsWithRevival: bandMsWithRevival,
+  timeline: timeline,
+  bandMsFor: bandMsFor
 };

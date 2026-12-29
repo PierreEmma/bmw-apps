@@ -29,6 +29,25 @@ assert.strictEqual(sound.clipForSlot('revival', 'soft'), 'revival_soft');
 assert.strictEqual(sound.clipForPay('on'), 'payfare_on');
 assert.strictEqual(sound.clipForPay('soft'), 'payfare_soft');
 assert.strictEqual(sound.clipForPay('off'), null);
+assert.strictEqual(sound.clipForSlot('hyper', 'on'), 'hyper_on');
+assert.strictEqual(sound.clipForSlot('hyper', 'soft'), 'hyper_soft');
+assert.ok(clips.hyper_on, 'hyper clip bundled');
+/* Voice lines: picked by injected random, level suffix applied. */
+assert.strictEqual(sound.clipForVoice('start', 'on', function () { return 0; }),
+  'voice_start1_on');
+assert.strictEqual(sound.clipForVoice('start', 'soft', function () { return 0.999; }),
+  'voice_start10_soft', 'rare line at the tail');
+assert.strictEqual(sound.clipForVoice('pay', 'on', function () { return 0; }),
+  'voice_pay1_on');
+assert.strictEqual(sound.clipForVoice('start', 'off', function () { return 0; }),
+  null);
+assert.strictEqual(sound.clipForVoice('bogus', 'on', function () { return 0; }),
+  null);
+var voiceClips = require('../apps/taxi_meter/voice_clips');
+Object.keys(voiceClips.clips).forEach(function (k) {
+  assert.ok(voiceClips.clips[k].ms > 500 && voiceClips.clips[k].mp3.length > 1000,
+    'voice clip ' + k);
+});
 assert.ok(clips.revival_on && clips.payfare_on, 'new clips bundled');
 
 /* Every clip is a real MP3 (ID3 or frame sync) with a sane length. */

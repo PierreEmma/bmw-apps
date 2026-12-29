@@ -26,6 +26,21 @@ assert.strictEqual(mixMod.renderClip('cutin5_on').ms, 1900);
 assert.strictEqual(mixMod.renderClip('revival_on').ms, 1000);
 assert.strictEqual(mixMod.renderClip('payfare_on').ms, 2400);
 assert.ok(mixMod.renderClip('payfare_soft').pcm.length > 0);
+assert.strictEqual(mixMod.renderClip('hyper_on').ms, 2000);
+assert.ok(mixMod.renderClip('hyper_soft').pcm.length > 0);
+/* Voice lines decode from ADPCM for the CarPlay mix. */
+var voiceMix = mixMod.renderClip('voice_start1_on');
+assert.ok(voiceMix && voiceMix.ms > 2000, 'voice clip renders');
+assert.ok(Math.abs(voiceMix.pcm.length / 4 / 48 - voiceMix.ms) < 5,
+  'pcm frames match ms');
+var voicePeak = 0;
+for (var vi = 0; vi < voiceMix.pcm.length; vi += 2) {
+  voicePeak = Math.max(voicePeak, Math.abs(voiceMix.pcm.readInt16LE(vi)));
+}
+assert.ok(voicePeak > 8000 && voicePeak <= 32767,
+  'voice is audible, not clipped: ' + voicePeak);
+assert.ok(mixMod.renderClip('voice_pay3_soft').pcm.length > 0);
+assert.strictEqual(mixMod.renderClip('voice_nope_on'), null);
 assert.strictEqual(mixMod.renderClip('nope_on'), null);
 assert.strictEqual(mixMod.renderClip('coin_off'), null);
 

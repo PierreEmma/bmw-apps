@@ -109,8 +109,7 @@ mgu.run({
     });
     function cutinBandMs(c) {
       if (!c.slot) return 1600;
-      return slotMod.bandMsWithRevival(c.slot.reels,
-        c.slot.revival ? c.slot.revival.reels : null);
+      return slotMod.bandMsFor(c.slot);
     }
     function later(ms, fn) {
       var t = setTimeout(fn, ms);
@@ -134,13 +133,18 @@ mgu.run({
         sound.cutin(milestone.at, soundLevel());
         return;
       }
+      /* Sound schedule follows slot.timeline: spin/reach clip,
+       * hyper-chance banner + third-reel respin on a 77x miss,
+       * revival banner + second spin at 2,500-yen marks (which
+       * can itself hyper), win/lose on the final reveal. A hyper
+       * win is the final reveal; a hyper miss that still has a
+       * revival coming stays quiet until that result. */
       var slot = e.slot;
-      sound.slot(slotMod.isReach(slot.reels) ? 'reach' : 'spin',
-        soundLevel());
-      if (!slot.revival) {
-        later(slotMod.revealMs(slot.reels), function () {
+      var tl = slotMod.timeline(slot);
+      function reveal(win, delayMs) {
+        later(delayMs, function () {
           if (!dopa()) return;
-          if (slot.win) {
+          if (win) {
             winFlashAtMs = Date.now();
             ambient.flash(5);
             sound.slot('win', soundLevel());
@@ -148,29 +152,38 @@ mgu.run({
             sound.slot('lose', soundLevel());
           }
         });
-        return;
       }
-      var timing = slotMod.revivalTiming(slot.reels, slot.revival.reels);
-      later(timing.bannerAt, function () {
-        if (!dopa()) return;
-        ambient.flash(1);
-        sound.slot('revival', soundLevel());
-      });
-      later(timing.spinAt, function () {
-        if (!dopa()) return;
-        sound.slot(slotMod.isReach(slot.revival.reels) ? 'reach' : 'spin',
-          soundLevel());
-      });
-      later(timing.revealAt, function () {
-        if (!dopa()) return;
-        if (slot.revival.win) {
-          winFlashAtMs = Date.now();
-          ambient.flash(5);
-          sound.slot('win', soundLevel());
-        } else {
-          sound.slot('lose', soundLevel());
+      function hyperSounds(hyper, rec, nextFollows) {
+        later(hyper.bannerAt, function () {
+          if (!dopa()) return;
+          ambient.flash(1);
+          sound.slot('hyper', soundLevel());
+        });
+        if (rec.hyper.win || !nextFollows) {
+          reveal(rec.hyper.win, hyper.stopAt);
         }
-      });
+      }
+      sound.slot(slotMod.isReach(slot.reels) ? 'reach' : 'spin',
+        soundLevel());
+      if (tl.hyper) hyperSounds(tl.hyper, slot, !!tl.revival);
+      else if (!tl.revival) reveal(slot.win, tl.revealAt);
+      if (tl.revival) {
+        later(tl.revival.bannerAt, function () {
+          if (!dopa()) return;
+          ambient.flash(1);
+          sound.slot('revival', soundLevel());
+        });
+        later(tl.revival.spinAt, function () {
+          if (!dopa()) return;
+          sound.slot(slotMod.isReach(slot.revival.reels)
+            ? 'reach' : 'spin', soundLevel());
+        });
+        if (tl.revival.hyper) {
+          hyperSounds(tl.revival.hyper, slot.revival, false);
+        } else {
+          reveal(slot.revival.win, tl.revival.revealAt);
+        }
+      }
     }
     function handleEvents(events, nowMs) {
       events.forEach(function (e) {
@@ -244,6 +257,12 @@ mgu.run({
       var before = trip.trip.mode;
       if (action === 'main') trip.pressMain(Date.now());
       else trip.press(action, Date.now());
+      var voiceOn = dopa() && settings.get('voiceLines') !== false;
+      if (before !== 'jissha' && trip.trip.mode === 'jissha'
+          && voiceOn) {
+        /* Random hired line (voice.js weights, one rare line). */
+        sound.voice('start', soundLevel());
+      }
       if (before !== 'shiharai' && trip.trip.mode === 'shiharai') {
         cutin = null;
         cutinQueue = [];
@@ -251,6 +270,8 @@ mgu.run({
           winFlashAtMs = Date.now();
           ambient.flash(5);
           sound.pay(soundLevel());
+          /* Queued behind the fanfare, never stacked on it. */
+          if (voiceOn) sound.voice('pay', soundLevel());
         }
       }
       pollEvents(Date.now());
@@ -342,27 +363,61 @@ mgu.run({
       var slot = cutin.slot;
       var bg = m ? m.bg : '#4a0072';
       var bg2 = m ? m.bg2 : '#ff00c8';
-      var timing = slot && slot.revival
-        ? slotMod.revivalTiming(slot.reels, slot.revival.reels) : null;
-      var inRevival = !!(timing && age >= timing.bannerAt);
-      var inBanner = !!(timing && age >= timing.bannerAt
-        && age < timing.spinAt);
-      /* Which spin is on the reels, and its stop times (absolute).
-       * During the revival banner the first (losing) result stays
-       * up; the second spin takes over when it starts. */
-      var second = inRevival && !inBanner;
-      var reels = second ? slot.revival.reels : slot && slot.reels;
-      var stops = !slot ? null
-        : second ? timing.stops : slotMod.reelStopMs(slot.reels);
-      var revealAt = !slot ? 0
-        : second ? timing.revealAt : slotMod.revealMs(slot.reels);
-      var spinAge = second ? age - timing.spinAt : age;
-      var reach = !!(slot && !inBanner && slotMod.isReach(reels)
-        && age >= stops[1] && age < stops[2]);
-      var bandBg = inBanner
-        ? (Math.floor(age / 140) % 2 ? '#c0392b' : '#7c00ff')
-        : reach
-          ? (Math.floor(age / 180) % 2 ? '#c0392b' : '#b8860b') : bg;
+      /* Which segment of slot.timeline is on screen: the first
+       * spin, a hyper-chance banner / third-reel respin after a
+       * 77x miss, the revival banner / second spin, or that
+       * spin's own hyper chance. Reels stop left, middle, right
+       * in every full spin; a hyper respin moves only the third. */
+      var tl = slot ? slotMod.timeline(slot) : null;
+      var reels = slot && slot.reels;
+      var stops = tl ? tl.stops : null;
+      var spinAge = age;
+      var banner = null;      // 'hyper' | 'revival' | null
+      var hyperSpinning = false;
+      var inRevival = !!(tl && tl.revival && age >= tl.revival.bannerAt);
+      if (tl && tl.hyper && age >= tl.hyper.bannerAt && !inRevival) {
+        if (age < tl.hyper.spinAt) {
+          banner = 'hyper';
+          stops = [0, 0, 0];
+        } else {
+          hyperSpinning = true;
+          reels = slot.hyper.reels;
+          stops = [0, 0, tl.hyper.stopAt];
+          spinAge = age - tl.hyper.spinAt;
+        }
+      }
+      if (inRevival) {
+        var rv = tl.revival;
+        if (age < rv.spinAt) {
+          banner = 'revival';
+          reels = slot.hyper ? slot.hyper.reels : slot.reels;
+          stops = [0, 0, 0];
+        } else if (rv.hyper && age >= rv.hyper.bannerAt) {
+          if (age < rv.hyper.spinAt) {
+            banner = 'hyper';
+            reels = slot.revival.reels;
+            stops = [0, 0, 0];
+          } else {
+            hyperSpinning = true;
+            reels = slot.revival.hyper.reels;
+            stops = [0, 0, rv.hyper.stopAt];
+            spinAge = age - rv.hyper.spinAt;
+          }
+        } else {
+          reels = slot.revival.reels;
+          stops = rv.stops;
+          spinAge = age - rv.spinAt;
+        }
+      }
+      var revealAt = tl ? tl.finalRevealAt : 0;
+      var reach = !!(slot && !banner && !hyperSpinning
+        && slotMod.isReach(reels) && age >= stops[1] && age < stops[2]);
+      var bandBg = banner === 'hyper' || hyperSpinning
+        ? (Math.floor(age / 140) % 2 ? '#ff00c8' : '#b8860b')
+        : banner === 'revival'
+          ? (Math.floor(age / 140) % 2 ? '#c0392b' : '#7c00ff')
+          : reach
+            ? (Math.floor(age / 180) % 2 ? '#c0392b' : '#b8860b') : bg;
       var amount = logic.fmtYen(cutin.at) + '円';
       if (!slot) {
         /* Slot off: the old slanted cut-in band. */
@@ -423,14 +478,19 @@ mgu.run({
       var mx = px + 44, my = py + 96, mw = pw - 88, mh = 272;
       cv.roundRect(mx, my, mw, mh, 16, '#12002b');
       cv.strokeRoundRect(mx, my, mw, mh, 16, 6, '#ffd700');
-      var finalWin = second ? slot.revival.win : slot.win;
-      var discount = second ? slot.revival.discountYen : slot.discountYen;
+      var finalWin = slot.finalWin;
+      var discount = slot.win ? slot.discountYen
+        : slot.hyper && slot.hyper.win ? slot.hyper.discountYen
+        : slot.revival && slot.revival.win ? slot.revival.discountYen
+        : slot.revival && slot.revival.hyper
+          && slot.revival.hyper.win
+          ? slot.revival.hyper.discountYen : 0;
       var rw = 300, rh = 216, rgap = 36;
       var rx0 = mx + (mw - (rw * 3 + rgap * 2)) / 2, ry = my + 28;
       for (var ri = 0; ri < 3; ri++) {
         var rx = rx0 + ri * (rw + rgap);
-        var stopped = inBanner || age >= stops[ri];
-        var crawling = reach && ri === 2;
+        var stopped = !!banner || age >= stops[ri];
+        var crawling = (reach || hyperSpinning) && ri === 2 && !stopped;
         var face = stopped ? reels[ri]
           : slotMod.spinningFace(spinAge, ri, crawling);
         var jitter = stopped ? 0
@@ -448,7 +508,10 @@ mgu.run({
           { align: 'center', font: 'num', literal: true });
       }
       var labelY = py + ph - 48;
-      if (inBanner) {
+      if (banner === 'hyper' || hyperSpinning) {
+        drawLabel(cv, 'ハイパーチャンス!!', 60, px + pw / 2, labelY,
+          Math.floor(age / 140) % 2 ? '#ffee00' : '#ffffff', bandBg);
+      } else if (banner === 'revival') {
         drawLabel(cv, '復活チャンス!!', 60, px + pw / 2, labelY,
           Math.floor(age / 140) % 2 ? '#ffee00' : '#ffffff', bandBg);
       } else if (reach) {

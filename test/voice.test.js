@@ -1,0 +1,45 @@
+'use strict';
+var assert = require('assert');
+var voice = require('../apps/taxi_meter/voice');
+var clips = require('../apps/taxi_meter/voice_clips');
+
+/* Every line has both loudness clips and mix PCM, and the texts
+ * carry no names that must stay out of public material. */
+['start', 'pay'].forEach(function (kind) {
+  assert.ok(voice.LINES[kind].length >= 4, kind + ' lines');
+  voice.LINES[kind].forEach(function (line) {
+    assert.ok(clips.clips[line.key + '_soft'], line.key + ' soft');
+    assert.ok(clips.clips[line.key + '_on'], line.key + ' on');
+    assert.ok(clips.pcm[line.key], line.key + ' pcm');
+    assert.ok(clips.texts[line.key], line.key + ' text');
+    assert.ok(!/masa|梨々花/i.test(clips.texts[line.key]),
+      'no forbidden name in ' + line.key);
+  });
+});
+
+/* Weighted pick with injected random: head, middle, rare tail. */
+assert.strictEqual(voice.pick('start', function () { return 0; }),
+  'voice_start1');
+assert.strictEqual(voice.pick('start', function () { return 0.5; }),
+  'voice_start5');
+assert.strictEqual(voice.pick('start', function () { return 0.999; }),
+  'voice_start10', 'rare line only at the tail');
+assert.strictEqual(voice.pick('pay', function () { return 0.99; }),
+  'voice_pay4');
+assert.strictEqual(voice.pick('bogus', function () { return 0; }), null);
+
+/* The rare line really is rare over many draws. */
+var counts = {}, seed = 42;
+function lcg() {
+  seed = (seed * 1103515245 + 12345) % 2147483648;
+  return seed / 2147483648;
+}
+for (var i = 0; i < 20000; i++) {
+  var k = voice.pick('start', lcg);
+  counts[k] = (counts[k] || 0) + 1;
+}
+assert.ok(counts.voice_start10 < counts.voice_start1 / 3,
+  'rare line is rare: ' + JSON.stringify(counts));
+assert.strictEqual(Object.keys(counts).length, 10, 'all lines reachable');
+
+console.log('all voice tests passed');

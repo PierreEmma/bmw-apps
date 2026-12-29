@@ -237,7 +237,8 @@ var rt2 = logic.createTrip({
   random: seqRandom([0.9, 0.1, 0.3, 0.5,   // 1000 lose
     0.9, 0.1, 0.3, 0.5,                     // 1500 lose
     0.9, 0.1, 0.3, 0.5,                     // 2000 lose
-    0.9, 0.1, 0.1, 0.5,                     // 2500 lose (reach)
+    0.9, 0.1, 0.1, 0.5,                     // 2500 lose 775 (reach)
+    0.9, 0.5,                               // hyper chance miss
     0.1])                                    // revival win
 });
 rt2.setSlotEnabled(true);
@@ -253,12 +254,15 @@ assert.deepStrictEqual(slotEvs.map(function (e) {
 }), [1000, 1500, 2000, 2500], 'marks in order');
 var last = slotEvs[slotEvs.length - 1];
 assert.strictEqual(last.slot.win, false);
-assert.ok(last.slot.revival, 'revival spin attached');
+assert.ok(last.slot.hyper, 'hyper chance after 775');
+assert.strictEqual(last.slot.hyper.win, false);
+assert.ok(last.slot.revival, 'revival still follows a hyper miss');
 assert.strictEqual(last.slot.revival.win, true);
 assert.strictEqual(last.slot.finalWin, true);
 assert.ok(last.slot.revival.discountYen >= 250);
 assert.strictEqual(rt2.view(rtEnd).slotWins, 1);
-assert.strictEqual(rt2.view(rtEnd).slotSpins, 5, '4 marks + 1 revival');
+assert.strictEqual(rt2.view(rtEnd).slotSpins, 6,
+  '4 marks + 1 hyper + 1 revival');
 /* No second revival: the next poll is quiet. */
 assert.deepStrictEqual(rt2.poll(rtEnd), []);
 
@@ -337,5 +341,59 @@ assert.strictEqual(logic.modeLampLabel('tokyo', true), '珍走');
 assert.strictEqual(logic.modeLampLabel('tokyo', false), '賃走');
 assert.strictEqual(logic.modeLampLabel('paris', true), null);
 assert.strictEqual(logic.modeLampLabel('nyc', false), null);
+
+
+/* Hyper chance win: 775 at a plain mark, third reel respins to
+ * 777 and banks the discount; no revival off 2,500 marks. */
+var ht = logic.createTrip({
+  random: seqRandom([0.9, 0.1, 0.1, 0.5, 0.1]) // 775, hyper win
+});
+ht.setSlotEnabled(true);
+ht.press('jissha', noon);
+ht.poll(noon);
+ht.pressBottom(5); // pickup -> 1000 cut-in, 775 + hyper
+var hev = ht.poll(noon).filter(function (e) {
+  return e.type === 'milestone';
+});
+assert.strictEqual(hev[0].slot.win, false);
+assert.deepStrictEqual(hev[0].slot.reels, ['7', '7', '5']);
+assert.ok(hev[0].slot.hyper, 'hyper chance attached');
+assert.strictEqual(hev[0].slot.hyper.win, true);
+assert.deepStrictEqual(hev[0].slot.hyper.reels, ['7', '7', '7']);
+assert.strictEqual(hev[0].slot.hyper.discountYen, 100);
+assert.strictEqual(hev[0].slot.revival, null);
+assert.strictEqual(hev[0].slot.finalWin, true);
+assert.strictEqual(ht.view(noon).fares.tokyo, 900);
+assert.strictEqual(ht.view(noon).slotWins, 1);
+assert.strictEqual(ht.view(noon).slotSpins, 2, 'spin + hyper respin');
+
+/* Hyper miss at a plain mark: no revival, no discount. */
+var hm = logic.createTrip({
+  random: seqRandom([0.9, 0.1, 0.1, 0.5, 0.9, 0.5])
+});
+hm.setSlotEnabled(true);
+hm.press('jissha', noon);
+hm.poll(noon);
+hm.pressBottom(5);
+var hmev = hm.poll(noon).filter(function (e) {
+  return e.type === 'milestone';
+});
+assert.strictEqual(hmev[0].slot.hyper.win, false);
+assert.strictEqual(hmev[0].slot.revival, null);
+assert.strictEqual(hmev[0].slot.finalWin, false);
+assert.strictEqual(hm.view(noon).slotDiscountYen, 0);
+
+/* No hyper chance without the 77 reach. */
+var nh = logic.createTrip({
+  random: seqRandom([0.9, 0.25, 0.45, 0.85])
+});
+nh.setSlotEnabled(true);
+nh.press('jissha', noon);
+nh.poll(noon);
+nh.pressBottom(5);
+var nhev = nh.poll(noon).filter(function (e) {
+  return e.type === 'milestone';
+});
+assert.strictEqual(nhev[0].slot.hyper, null);
 
 console.log('all logic tests passed');

@@ -196,6 +196,25 @@ def revival():
     return render(events, 1.0)
 
 
+def hyper():
+    """Hyper chance: 0.7 s banner riser over a tightening drumroll,
+    then the third reel respins alone (slow ticks) and lands with
+    a thud at 1.9 s (slot.js HYPER_BANNER_MS + HYPER_SPIN_MS)."""
+    events = []
+    for i, note in enumerate(["E6", "G6", "B6", "E7"]):
+        events.append((i * 0.16, 0.35, note, 0.65, 6.0))
+    t, step, hi = 0.0, 0.10, True
+    while t < 0.68:
+        _tick(events, round(t, 3), hi)
+        hi = not hi
+        t += step
+        step = max(0.04, step * 0.86)
+    _don(events, 0.7, 1.1)
+    hi = _ticks(events, 0.7, 1.9, 0.22, hi)
+    _don(events, 1.9, 0.9)
+    return render(events, 2.0)
+
+
 def payfare():
     """Settlement fanfare: a longer, rounder version of the
     cut-in arpeggio with a held chord and a coin sparkle."""
@@ -217,7 +236,8 @@ CLIPS = [("coin", coin()), ("combo", combo())] + [
     ("cutin%d" % (i + 1), cutin(i)) for i in range(5)
 ] + [("slotspin", slot_spin()), ("slotreach", slot_reach()),
      ("slotwin", slot_win()), ("slotlose", slot_lose()),
-     ("revival", revival()), ("payfare", payfare())]
+     ("revival", revival()), ("hyper", hyper()),
+     ("payfare", payfare())]
 LEVELS = [("soft", 0.16), ("on", 0.45)]  # peak after normalising
 
 

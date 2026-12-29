@@ -163,6 +163,22 @@ function slotEvents(base) {
     don(0.9, 0.9);
     return { dur: 1.0, events: events };
   }
+  if (base === 'hyper') {
+    /* Hyper chance: banner riser, then the third reel respins. */
+    ['E6', 'G6', 'B6', 'E7'].forEach(function (n, j) {
+      events.push([j * 0.16, 0.35, n, 0.65, 6]);
+    });
+    t = 0; step = 0.10;
+    while (t < 0.68) {
+      tick(Math.round(t * 1000) / 1000);
+      t += step;
+      step = Math.max(0.04, step * 0.86);
+    }
+    don(0.7, 1.1);
+    ticks(0.7, 1.9, 0.22);
+    don(1.9, 0.9);
+    return { dur: 2.0, events: events };
+  }
   if (base === 'payfare') {
     /* Settlement fanfare. */
     ['C5', 'E5', 'G5', 'C6', 'E6', 'G6'].forEach(function (n, j) {
@@ -189,9 +205,60 @@ function slotEvents(base) {
  * music is set here: 'on' peaks a little hotter than the overlay
  * MP3 because CarPlay music itself runs near -14 dBFS RMS. */
 var PEAK = { soft: 0.22, on: 0.6 };
+
+/* Voice lines ride as IMA ADPCM mono 24 kHz (voice_clips.js,
+ * tools/make_voices.py): decode, upsample x2 to the mix rate,
+ * duplicate to stereo. Tables must match the encoder. */
+var ADPCM_STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25,
+  28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
+  130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408,
+  449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282,
+  1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660,
+  4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442,
+  11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
+  27086, 29794, 32767];
+var ADPCM_INDEX = [-1, -1, -1, -1, 2, 4, 6, 8,
+  -1, -1, -1, -1, 2, 4, 6, 8];
+function renderVoice(base, level) {
+  var data = require('./voice_clips').pcm[base];
+  if (!data) return null;
+  var bytes = Buffer.from(data.adpcm, 'base64');
+  var samples = bytes.length * 2;
+  var frames = Math.round(samples * RATE / data.rate);
+  var pcm = Buffer.alloc(frames * 4);
+  var pred = 0, idx = 0, gain = (PEAK[level] || PEAK.on) / 0.9;
+  var prev = 0, cur = 0, nextAt = 0;
+  for (var i = 0; i < frames; i++) {
+    /* Linear interpolation between decoded samples. */
+    var pos = i * data.rate / RATE;
+    while (nextAt <= pos && nextAt < samples) {
+      var byte = bytes[nextAt >> 1];
+      var code = nextAt % 2 ? byte >> 4 : byte & 15;
+      var step = ADPCM_STEP[idx];
+      var delta = step >> 3;
+      if (code & 4) delta += step;
+      if (code & 2) delta += step >> 1;
+      if (code & 1) delta += step >> 2;
+      pred += code & 8 ? -delta : delta;
+      pred = Math.max(-32768, Math.min(32767, pred));
+      idx = Math.max(0, Math.min(88, idx + ADPCM_INDEX[code]));
+      prev = cur;
+      cur = pred / 32768;
+      nextAt += 1;
+    }
+    var frac = pos - Math.floor(pos);
+    var v = Math.max(-1, Math.min(1, (prev + (cur - prev) * frac) * gain));
+    var s = Math.round(v * 32767);
+    pcm.writeInt16LE(s, i * 4);
+    pcm.writeInt16LE(s, i * 4 + 2);
+  }
+  return { pcm: pcm, ms: data.ms };
+}
+
 function renderClip(key) {
   var m = /^(.+)_(soft|on)$/.exec(key);
   if (!m) return null;
+  if (m[1].indexOf('voice_') === 0) return renderVoice(m[1], m[2]);
   var spec = eventsFor(m[1]);
   if (!spec) return null;
   var frames = Math.round(spec.dur * RATE);

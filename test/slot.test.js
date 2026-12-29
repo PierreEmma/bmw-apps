@@ -90,4 +90,53 @@ assert.strictEqual(slot.bandMsWithRevival(['3', '5', '9'], null), 3800);
 var rt2 = slot.revivalTiming(['7', '7', '3'], ['3', '5', '9']);
 assert.strictEqual(rt2.bannerAt, 3400, 'reach first spin reveals later');
 
+/* Hyper chance: only a 77x miss earns the third-reel respin. */
+assert.strictEqual(slot.isHyperChance(['7', '7', '5']), true);
+assert.strictEqual(slot.isHyperChance(['7', '7', '7']), false);
+assert.strictEqual(slot.isHyperChance(['7', '3', '5']), false);
+var hyperWin = slot.hyperSpin(seq([0.1]));
+assert.strictEqual(hyperWin.win, true);
+assert.deepStrictEqual(hyperWin.reels, ['7', '7', '7']);
+assert.strictEqual(slot.hyperSpin(seq([1 / 3, 0.5])).win, false,
+  'hyper boundary loses');
+var hyperLose = slot.hyperSpin(seq([0.9, 0])); // face draw would be 7
+assert.strictEqual(hyperLose.win, false);
+assert.notStrictEqual(hyperLose.reels[2], '7', 'hyper miss stays a miss');
+assert.deepStrictEqual(hyperLose.reels.slice(0, 2), ['7', '7']);
+
+/* Reel stops are strictly left -> middle -> right, with a felt
+ * gap between each, reach or not. */
+[['3', '5', '9'], ['7', '7', '5'], ['7', '7', '7']].forEach(function (r) {
+  var stops = slot.reelStopMs(r);
+  assert.ok(stops[0] < stops[1] && stops[1] < stops[2],
+    'left to right: ' + stops);
+  assert.ok(stops[1] - stops[0] >= 700 && stops[2] - stops[1] >= 900,
+    'stops are felt one by one: ' + stops);
+});
+
+/* Timeline: hyper after the first reveal; a hyper miss at a
+ * 2,500-yen mark still gets its revival, which can hyper too. */
+var tl1 = slot.timeline({ reels: ['7', '7', '5'],
+  hyper: { reels: ['7', '7', '7'] }, revival: null });
+assert.strictEqual(tl1.revealAt, 3400);
+assert.deepStrictEqual(tl1.hyper,
+  { bannerAt: 3400, spinAt: 4100, stopAt: 5300 });
+assert.strictEqual(tl1.finalRevealAt, 5300);
+assert.strictEqual(tl1.bandMs, 6100);
+var tl2 = slot.timeline({ reels: ['7', '7', '5'],
+  hyper: { reels: ['7', '7', '3'] },
+  revival: { reels: ['7', '7', '9'], hyper: { reels: ['7', '7', '7'] } } });
+assert.strictEqual(tl2.revival.bannerAt, 5300, 'revival after hyper miss');
+assert.strictEqual(tl2.revival.spinAt, 6200);
+assert.deepStrictEqual(tl2.revival.stops, [6900, 7400, 8400]);
+assert.deepStrictEqual(tl2.revival.hyper,
+  { bannerAt: 8400, spinAt: 9100, stopAt: 10300 });
+assert.strictEqual(tl2.bandMs, 11100);
+var tl3 = slot.timeline({ reels: ['3', '5', '9'], hyper: null,
+  revival: null });
+assert.strictEqual(tl3.hyper, null);
+assert.strictEqual(tl3.bandMs, slot.bandMs(['3', '5', '9']));
+assert.strictEqual(slot.bandMsFor({ reels: ['7', '7', '5'],
+  hyper: { reels: ['7', '7', '7'] }, revival: null }), 6100);
+
 console.log('all slot tests passed');

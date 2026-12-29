@@ -47,7 +47,9 @@ CHARS = ('賃走運空車実支払高速早朝割障予約経由地迎円東京�
          # revival chance, two gauges, settlement result
          '復活チャンス停行精算リザル乗最終了額回数前勝中選km:%'
          # dopamine mode lamp: 珍走 instead of 賃走
-         '珍')
+         '珍'
+         # hyper chance banner
+         'ハイパー')
 SIZES = (24, 26, 32, 36, 46, 52, 64)
 ATLAS_W = 1024
 

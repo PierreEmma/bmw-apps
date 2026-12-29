@@ -1,5 +1,5 @@
 {
-  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, separate distance and low-speed-time gauges, plus a dopamine mode with fare cut-ins, a slot machine every 500 yen (revival chance at 2,500 yen marks) that can discount the fare, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present), cabin ambient-light cycling and a settlement result screen",
+  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, separate distance and low-speed-time gauges, plus a dopamine mode with fare cut-ins, a slot machine every 500 yen (hyper chance third-reel respin on a 77x miss, revival chance at 2,500 yen marks) that can discount the fare, random voice lines when hired, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present), cabin ambient-light cycling and a settlement result screen",
   "id": "taxi_meter",
   "loggingId": "OA9E",
   "mguHmi": [
@@ -146,6 +146,12 @@
       "default": true,
       "key": "slotMachine",
       "label": "Slot machine every 500 yen (dopamine mode)",
+      "type": "bool"
+    },
+    {
+      "default": true,
+      "key": "voiceLines",
+      "label": "Voice lines (dopamine mode)",
       "type": "bool"
     },
     {
@@ -322,5 +328,5 @@
   },
   "title": "Taxi Meter",
   "vendor": "custom",
-  "version": "0.4.2"
+  "version": "0.5.0"
 }

@@ -274,8 +274,9 @@ function createTrip(opts) {
   }
 
   /*
-   * One slot spin at a 500-yen mark, with the revival spin when a
-   * 2,500-yen mark loses. Banks any winnings (capped) and returns
+   * One slot spin at a 500-yen mark, with a hyper-chance third-
+   * reel respin on a 77x miss and the revival spin when a
+   * 2,500-yen mark still has not won. Banks winnings (capped) and returns
    * the slot record for the event. `shownYen` is the displayed
    * fare at the crossing, before this spin's discount.
    */
@@ -290,26 +291,44 @@ function createTrip(opts) {
       slotDiscountYen += won;
       return won;
     }
-    var result = slot.spin(random, opts.slotWinChance);
-    slotSpins += 1;
+    /* One full spin, plus its hyper chance when the reels land
+     * 77x: the third reel respins once (slot.hyperSpin). */
+    function oneSpin() {
+      var result = slot.spin(random, opts.slotWinChance);
+      slotSpins += 1;
+      var rec = {
+        win: result.win, reels: result.reels,
+        discountYen: bank(result.win),
+        hyper: null
+      };
+      if (!result.win && slot.isHyperChance(result.reels)) {
+        var h = slot.hyperSpin(random, opts.hyperWinChance);
+        slotSpins += 1;
+        rec.hyper = {
+          win: h.win, reels: h.reels,
+          discountYen: bank(h.win)
+        };
+      }
+      rec.won = rec.win || !!(rec.hyper && rec.hyper.win);
+      return rec;
+    }
+    var first = oneSpin();
     var record = {
       at: markYen,
-      win: result.win, reels: result.reels,
-      discountYen: bank(result.win),
+      win: first.win, reels: first.reels,
+      discountYen: first.discountYen,
+      hyper: first.hyper,
       revival: null,
       totalDiscountYen: slotDiscountYen
     };
-    if (!result.win && markYen % REVIVAL_STEP_YEN === 0) {
-      var again = slot.spin(random, opts.slotWinChance);
-      slotSpins += 1;
-      record.revival = {
-        win: again.win, reels: again.reels,
-        discountYen: bank(again.win)
-      };
+    /* A hyper miss at a 2,500-yen mark still earns the revival
+     * spin (which can itself hyper); only a win ends the chain. */
+    if (!first.won && markYen % REVIVAL_STEP_YEN === 0) {
+      record.revival = oneSpin();
       record.totalDiscountYen = slotDiscountYen;
     }
-    record.finalWin = record.win
-      || !!(record.revival && record.revival.win);
+    record.finalWin = first.won
+      || !!(record.revival && record.revival.won);
     return record;
   }
 

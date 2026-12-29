@@ -12,6 +12,7 @@
  *     preview/taxi-cutin.png              dopamine style, 2,500 yen cut-in
  *     preview/taxi-flash.png              dopamine style, cut-in screen flash
  *     preview/taxi-slot-reach.png         slot reach, last reel crawling
+ *     preview/taxi-slot-hyper.png         hyper chance banner after 775
  *     preview/taxi-slot-revival.png       revival chance banner at 2,500
  *     preview/taxi-slot-win.png           revival spin stopped on 777
  *     preview/taxi-slot-discount.png      fare after the slot discount
@@ -94,7 +95,8 @@ function runScenario(style, driveSeconds, frames, randomSeq) {
   var origSI = global.setInterval;
   global.setInterval = function (cb) { intervalCb = cb; return { unref: function () {} }; };
   ['main.js', 'logic.js', 'fare.js', 'ambient.js', 'flash.js',
-   'slot.js', 'sound.js', 'mix.js', 'sound_clips.js'].forEach(function (f) {
+   'slot.js', 'sound.js', 'mix.js', 'sound_clips.js', 'voice.js',
+   'voice_clips.js'].forEach(function (f) {
     delete require.cache[path.join(ROOT, 'apps/taxi_meter', f)];
   });
   /* Deterministic slot spins: lose by default, or follow the
@@ -135,20 +137,24 @@ runScenario('dopa', 1170, [{ file: 'taxi-dopa.png' }]);
 var cs = cutinSecond();
 console.log('2500 yen cut-in at demo second', cs);
 /* The slot spins every 500 yen: lose at 1,000 / 1,500 / 2,000,
- * lose the 2,500 spin on a reach (77x), then win the revival
- * spin (0.1 < 1/3), so the frames show the reels spinning, the
- * reach crawl, the revival banner, 777, then the discounted
- * fare and the settlement result. */
+ * land 775 at 2,500 (reach, then the hyper-chance third-reel
+ * respin misses too), then win the revival spin, so the frames
+ * show the reels spinning, the reach crawl, the hyper banner,
+ * the revival banner, 777, then the discounted fare and the
+ * settlement result. Frame times follow slot.timeline: reveal
+ * 3.4 s, hyper banner to 4.1 s, hyper stop 5.3 s, revival
+ * banner to 6.2 s, revival reveal 8.4 s. */
 var lose = [0.9, 0.1, 0.3, 0.5];
 runScenario('dopa', cs, [
   { file: 'taxi-flash.png', advanceMs: 80 },
   { file: 'taxi-cutin.png', advanceMs: 520 },
   { file: 'taxi-slot-reach.png', advanceMs: 2000 },
-  { file: 'taxi-slot-revival.png', advanceMs: 900 },
-  { file: 'taxi-slot-win.png', advanceMs: 3100 },
+  { file: 'taxi-slot-hyper.png', advanceMs: 1100 },
+  { file: 'taxi-slot-revival.png', advanceMs: 2100 },
+  { file: 'taxi-slot-win.png', advanceMs: 2800 },
   { file: 'taxi-slot-discount.png', advanceMs: 900 },
   { file: 'taxi-result.png', payClick: true, advanceMs: 100 }
-], lose.concat(lose, lose, [0.9, 0.1, 0.1, 0.5, 0.1]));
+], lose.concat(lose, lose, [0.9, 0.1, 0.1, 0.5, 0.9, 0.5, 0.1]));
 runScenario('yazaki', 1170, [
   { file: 'taxi-result-yazaki.png', payClick: true, advanceMs: 100 }
 ]);

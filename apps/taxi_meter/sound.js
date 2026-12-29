@@ -87,9 +87,11 @@ function clipForMilestone(atYen, level) {
  * reel-stop thuds in sync with the reels; win/lose land on the
  * reveal. kind: 'spin' | 'reach' | 'win' | 'lose' | 'revival'
  * (the revival-chance riser between a losing 2,500-yen spin and
- * its second spin). */
+ * its second spin), 'hyper' (hyper-chance banner + third-reel
+ * respin after a 77x miss). */
 var SLOT_CLIP = { spin: 'slotspin', reach: 'slotreach',
-  win: 'slotwin', lose: 'slotlose', revival: 'revival' };
+  win: 'slotwin', lose: 'slotlose', revival: 'revival',
+  hyper: 'hyper' };
 function clipForSlot(kind, level) {
   if (level !== 'soft' && level !== 'on') return null;
   var base = SLOT_CLIP[kind];
@@ -100,10 +102,25 @@ function clipForPay(level) {
   if (level !== 'soft' && level !== 'on') return null;
   return 'payfare_' + level;
 }
+/* Random voice line for hired/pay (voice.js owns the weights). */
+var voiceMod = require('./voice');
+function clipForVoice(kind, level, random) {
+  if (level !== 'soft' && level !== 'on') return null;
+  var base = voiceMod.pick(kind, random);
+  return base ? base + '_' + level : null;
+}
+function allClips() {
+  var merged = {};
+  var fx = require('./sound_clips');
+  var voice = require('./voice_clips').clips;
+  Object.keys(fx).forEach(function (k) { merged[k] = fx[k]; });
+  Object.keys(voice).forEach(function (k) { merged[k] = voice[k]; });
+  return merged;
+}
 
 function createSound(signals, log, opts) {
   opts = opts || {};
-  var clips = opts.clips || require('./sound_clips');
+  var clips = opts.clips || allClips();
   var tmpDir = opts.tmpDir || '/tmp';
   var mix = opts.mix || null;
   /* Channel setting, read per clip so a settings change applies
@@ -332,6 +349,12 @@ function createSound(signals, log, opts) {
       var key = clipForPay(level);
       if (key) start(key, true, true);
     },
+    /* Voice line: queued like a cut-in so it lands after the
+     * settlement fanfare instead of stacking on it. */
+    voice: function (kind, level, random) {
+      var key = clipForVoice(kind, level, random);
+      if (key) start(key, true, true);
+    },
     /* Mode or setting switched off: stop the player and remove
      * only the connection this app made. */
     stop: function () {
@@ -369,5 +392,6 @@ module.exports = {
   clipForFareUp: clipForFareUp,
   clipForMilestone: clipForMilestone,
   clipForSlot: clipForSlot,
-  clipForPay: clipForPay
+  clipForPay: clipForPay,
+  clipForVoice: clipForVoice
 };
