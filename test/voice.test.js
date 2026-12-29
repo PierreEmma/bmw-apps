@@ -42,4 +42,15 @@ assert.ok(counts.voice_start10 < counts.voice_start1 / 3,
   'rare line is rare: ' + JSON.stringify(counts));
 assert.strictEqual(Object.keys(counts).length, 10, 'all lines reachable');
 
+/* Settlement jingle: both loudness clips + mix PCM, ~10 s, and
+ * original wording (no airline name or slogan). */
+assert.ok(clips.clips.voice_jingle_soft, 'jingle soft');
+assert.ok(clips.clips.voice_jingle_on, 'jingle on');
+assert.ok(clips.pcm.voice_jingle, 'jingle pcm');
+assert.ok(clips.clips.voice_jingle_on.ms > 8000 &&
+  clips.clips.voice_jingle_on.ms < 11000,
+  'jingle about 10 s: ' + clips.clips.voice_jingle_on.ms);
+assert.ok(!/low fares|masa|梨々花/i.test(clips.texts.voice_jingle),
+  'jingle wording is original');
+
 console.log('all voice tests passed');

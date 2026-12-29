@@ -35,6 +35,7 @@ CACHE = os.environ.get("TAXI_VOICE_CACHE", "/tmp/taxi-voices-cache")
 TTS = "/opt/hatch/bin/tts"
 VOICE_JA = "avocado_v2:vd3850_ja_jp_8ecf5fe9"   # cheerful, Japanese
 VOICE_FR = "avocado_v2:vd2_zippy_chime"          # confident, French
+VOICE_EN = "avocado_v2:MAI_01"                  # Aria, announcement-like
 PCM_RATE = 24000
 
 # key, language, text. start10 is the rare line (voice.js weights it).
@@ -56,6 +57,16 @@ LINES = [
 ]
 
 LEVELS = [("soft", 0.16), ("on", 0.45)]  # peak, like make_sounds.py
+
+# Settlement arrival-announcement jingle (voice_jingle): an original
+# trumpet-style fanfare synthesized here, an English TTS announcement
+# with original wording, and a short closing chime. Inspired by the
+# airline arrival-jingle format only - no airline audio or melody
+# is used or reproduced.
+JINGLE_KEY = "voice_jingle"
+JINGLE_TEXT = ("Thank you for riding with us. We hope you enjoyed "
+               "your ride, and we look forward to welcoming you on "
+               "board again soon. Thank you.")
 
 # IMA ADPCM tables (must match the decoder in mix.js).
 STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
@@ -111,7 +122,7 @@ def synthesize(key, lang, text):
     os.makedirs(CACHE, exist_ok=True)
     path = os.path.join(CACHE, key + ".mp3")
     if not os.path.exists(path):
-        voice = VOICE_FR if lang == "fr" else VOICE_JA
+        voice = {"fr": VOICE_FR, "en": VOICE_EN}.get(lang, VOICE_JA)
         subprocess.run([TTS, "speak", "--voice", voice, "--language", lang,
                         "--output", path, "--text-stdin"],
                        input=text.encode("utf-8"), check=True,
@@ -159,10 +170,60 @@ def encode_mp3(samples, peak):
         os.unlink(path)
 
 
+def fanfare(notes):
+    """Trumpet-ish notes [(start_s, dur_s, freq_hz, gain)] -> samples.
+
+    Harmonic stack with a fast attack and gentle decay, like the
+    synthesized effects in make_sounds.py / mix.js.
+    """
+    import math
+    total = max(start + dur for start, dur, _, _ in notes)
+    buf = [0.0] * int(total * PCM_RATE)
+    for start, dur, freq, gain in notes:
+        n0 = int(start * PCM_RATE)
+        n1 = min(len(buf), int((start + dur) * PCM_RATE))
+        for i in range(n0, n1):
+            t = (i - n0) / PCM_RATE
+            env = min(1.0, t / 0.02) * (0.35 + 0.65 * math.exp(-2.2 * t))
+            buf[i] += gain * env * (
+                math.sin(2 * math.pi * freq * t)
+                + 0.45 * math.sin(4 * math.pi * freq * t)
+                + 0.18 * math.sin(6 * math.pi * freq * t)
+                + 0.06 * math.sin(8 * math.pi * freq * t))
+    return buf
+
+
+def jingle_samples():
+    """Fanfare (~1.9 s) + announcement + closing chime (~0.9 s)."""
+    # Original arrival fanfare: rising arpeggio into a held chord.
+    opening = fanfare([
+        (0.00, 0.55, 523.25, 0.50),   # C5
+        (0.22, 0.55, 659.25, 0.50),   # E5
+        (0.44, 0.55, 783.99, 0.50),   # G5
+        (0.66, 1.25, 1046.50, 0.55),  # C6, held
+        (0.66, 1.25, 783.99, 0.30),   # G5 under it
+        (0.66, 1.25, 659.25, 0.25),   # E5 under it
+    ])
+    voice = decode_mono(synthesize(JINGLE_KEY, "en", JINGLE_TEXT))
+    # Voice a touch under the fanfare peak.
+    voice = [s * 0.82 for s in voice]
+    closing = fanfare([
+        (0.00, 0.45, 783.99, 0.42),   # G5
+        (0.20, 0.70, 1046.50, 0.42),  # C6
+        (0.20, 0.70, 659.25, 0.22),   # E5 under it
+    ])
+    gap = [0.0] * int(0.18 * PCM_RATE)
+    samples = opening + gap + voice + gap + closing
+    peak = max(abs(s) for s in samples) or 1
+    return [s / peak * 0.9 for s in samples]
+
+
 def main():
     clip_entries, pcm_entries, text_entries = [], [], []
-    for key, lang, text in LINES:
-        samples = decode_mono(synthesize(key, lang, text))
+    entries = [(key, decode_mono(synthesize(key, lang, text)), text)
+               for key, lang, text in LINES]
+    entries.append((JINGLE_KEY, jingle_samples(), JINGLE_TEXT))
+    for key, samples, text in entries:
         ms = int(len(samples) / PCM_RATE * 1000)
         for level, peak in LEVELS:
             mp3 = encode_mp3(samples, peak)

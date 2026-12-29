@@ -10,7 +10,7 @@ BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https:/
 
 | アプリ | 説明 | バージョン |
 |---|---|---|
-| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・NYCの3都市運賃、矢崎風／ドパガキの2画面 | 0.5.0 |
+| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・NYCの3都市運賃、矢崎風／ドパガキの2画面 | 0.5.1 |
 | **CarTV 日本語版**（`av_cartv`） | CarTVに日本語字形を追加し、Jellyfin等の日本語タイトルを表示 | 0.3.5 |
 | **RideTube 日本語版**（`jap_ridetube`） | RideTubeに日本語字形を追加し、日本語の動画タイトルを表示 | 0.7.5 |
 
@@ -80,7 +80,7 @@ Paris / NYC表示:
 - **スロット** — 500円ごとに3リールが左から一つずつ止まります（画面の約7割を占める大きさ）。当選確率1/6で777が揃うと、その時点の運賃10%引きが積み上がります（累積上限は運賃の20%、空車でリセット）。77が揃うとリーチ演出で3リール目を引っ張ります
 - **ハイパーチャンス** — 7-7-と来て3リール目が外れると「ハイパーチャンス!!」カットインで3リール目だけもう1回回ります（当選確率1/3、当たれば777として割引）
 - **復活チャンス** — 2,500円ごとのスロットで外れると、もう1回だけ再抽選できます（ハイパーチャンスで外れた場合も復活チャンスは続きます）
-- **実車ボイス** — 実車ボタンを押すとランダムなセリフが流れます（タクシー運転手風・フランス語・パチンコ風、レアセリフあり）。精算時にもお礼のセリフが流れます
+- **実車ボイス** — 実車ボタンを押すとランダムなセリフが流れます（タクシー運転手風・フランス語・パチンコ風、レアセリフあり）。精算時は航空会社の到着アナウンス風ジングル（自前合成ファンファーレ＋英語アナウンス、約10秒）が流れます。設定でOFFにすると従来の精算ファンファーレ＋お礼セリフに戻ります
 - **画面フラッシュ** — 運賃が上がるたびに画面が光り、カットインでは節目の色で点滅します
 - **車内LED連動** — アンビエントライトの色が周期的に変わり、カットインでフラッシュします。車両メニューと同じ経路で色を変えるので診断書き込みはしません。モードを切ると元の色に戻ります
 - **音** — 運賃加算でコイン音、カットインでファンファーレ、スロット回転音・リーチ／ハイパーチャンス煽り音・当選音、精算ファンファーレ、実車／精算ボイス。効果音は自前合成、ボイスはTTS生成です
@@ -109,6 +109,7 @@ CarPlayが音を送っている間、車はアプリ用音声チャンネルを�
 | Sound channel (dopamine mode) | 音の経路（Auto / CarPlay mix / Overlay / Interrupt） | Auto |
 | Slot machine every 500 yen (dopamine mode) | スロットのON/OFF | ON |
 | Voice lines (dopamine mode) | 実車／精算ボイスのON/OFF | ON |
+| Settlement jingle (dopamine mode) | 精算時の到着アナウンス風ジングルのON/OFF | ON |
 | Yen per euro / Yen per dollar | €/$換算レート | 173.7 / 161.9 |
 | Pickup fee (Tokyo) | 迎車・予約料金 | 500円 |
 | Colour theme / Screen layout / Renderer | 配色・レイアウト・描画方式 | — |
@@ -176,7 +177,7 @@ A personal collection of BMW iDrive 7 / 8 (MGU) apps for the [MGU Store](https:/
 
 | App | What it is | Version |
 |---|---|---|
-| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / NYC fare engines and two faces: a Yazaki TD II-66 replica and a rainbow "dopamine" mode | 0.5.0 |
+| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / NYC fare engines and two faces: a Yazaki TD II-66 replica and a rainbow "dopamine" mode | 0.5.1 |
 | **CarTV — Japanese titles** (`av_cartv`) | CarTV with a Japanese glyph atlas so Japanese Jellyfin titles draw whole | 0.3.5 |
 | **RideTube — Japanese titles** (`jap_ridetube`) | RideTube with the same atlas for Japanese video titles | 0.7.5 |
 

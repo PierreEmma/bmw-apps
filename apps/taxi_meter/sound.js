@@ -102,6 +102,13 @@ function clipForPay(level) {
   if (level !== 'soft' && level !== 'on') return null;
   return 'payfare_' + level;
 }
+/* Settlement arrival-announcement jingle: original synthesized
+ * fanfare + English TTS announcement + closing chime, shipped as
+ * a voice clip (voice_jingle) so the CarPlay mix path works. */
+function clipForJingle(level) {
+  if (level !== 'soft' && level !== 'on') return null;
+  return 'voice_jingle_' + level;
+}
 /* Random voice line for hired/pay (voice.js owns the weights). */
 var voiceMod = require('./voice');
 function clipForVoice(kind, level, random) {
@@ -349,6 +356,11 @@ function createSound(signals, log, opts) {
       var key = clipForPay(level);
       if (key) start(key, true, true);
     },
+    /* Settlement jingle: queued like a cut-in, never dropped. */
+    jingle: function (level) {
+      var key = clipForJingle(level);
+      if (key) start(key, true, true);
+    },
     /* Voice line: queued like a cut-in so it lands after the
      * settlement fanfare instead of stacking on it. */
     voice: function (kind, level, random) {
@@ -393,5 +405,6 @@ module.exports = {
   clipForMilestone: clipForMilestone,
   clipForSlot: clipForSlot,
   clipForPay: clipForPay,
+  clipForJingle: clipForJingle,
   clipForVoice: clipForVoice
 };

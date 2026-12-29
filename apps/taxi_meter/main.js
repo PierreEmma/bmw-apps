@@ -269,9 +269,15 @@ mgu.run({
         if (dopa()) {
           winFlashAtMs = Date.now();
           ambient.flash(5);
-          sound.pay(soundLevel());
-          /* Queued behind the fanfare, never stacked on it. */
-          if (voiceOn) sound.voice('pay', soundLevel());
+          if (settings.get('settlementJingle') !== false) {
+            /* Arrival-announcement jingle instead of the plain
+             * fanfare + thank-you line. */
+            sound.jingle(soundLevel());
+          } else {
+            sound.pay(soundLevel());
+            /* Queued behind the fanfare, never stacked on it. */
+            if (voiceOn) sound.voice('pay', soundLevel());
+          }
         }
       }
       pollEvents(Date.now());
