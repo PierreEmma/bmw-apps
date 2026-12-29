@@ -57,7 +57,13 @@ CHARS = ('賃走運空車実支払高速早朝割障予約経由地迎円東京�
          # communist mode: lamp, buttons, cut-ins, ration lottery,
          # command event, ration statement
          '、あしつとなカ五令任再別務同夜失始完定帯平年待志抽指敗明標'
-         '機決深特生産申画目等細給継総計調請躍連進達配開順')
+         '機決深特生産申画目等細給継総計調請躍連進達配開順'
+         # communist mode labels are French: full Latin alphabet,
+         # accents, yen sign and middle dot, drawn through the same
+         # label path (advance widths are proportional, so French
+         # words do not render monospace-wide)
+         'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+         'àâçéèêîôùûÀÂÇÉÈÊÎÔÙÛ¥·\'')
 SIZES = (24, 26, 32, 36, 46, 52, 64)
 ATLAS_W = 1024
 

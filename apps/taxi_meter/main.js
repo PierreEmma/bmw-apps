@@ -459,7 +459,7 @@ mgu.run({
       });
       if (festive()) {
         /* combo / level / next cut-in, right of the city tabs */
-        var comboText = view.combo + (comm() ? '連帯 Lv.' : 'コンボ Lv.')
+        var comboText = view.combo + (comm() ? ' Solidarité Nv.' : 'コンボ Lv.')
           + view.level;
         drawLabel(cv, comboText, 26, 680, 132,
           comm() ? '#ffd76a' : '#ffee00', null);
@@ -470,10 +470,12 @@ mgu.run({
             && view.nextTimingMark <= view.nextSlotMark;
           var mark = timingNext ? view.nextTimingMark : view.nextSlotMark;
           var rest = mark - view.fares.tokyo;
-          drawLabel(cv, (timingNext
-            ? (comm() ? '次指令' : '次タイミング')
-            : (comm() ? '次配給抽選' : '次スロット'))
-            + logic.fmtYen(mark) + '円 残り' + logic.fmtYen(rest) + '円',
+          drawLabel(cv, comm()
+            ? (timingNext ? 'Ordre ' : 'Loterie ')
+              + logic.fmtYen(mark) + ' \u00a5 \u00b7 reste '
+              + logic.fmtYen(rest) + ' \u00a5'
+            : (timingNext ? '次タイミング' : '次スロット')
+              + logic.fmtYen(mark) + '円 残り' + logic.fmtYen(rest) + '円',
             24, 975, 132, COL.white, null);
         }
       }
@@ -556,7 +558,7 @@ mgu.run({
           ? (Math.floor(age / 140) % 2 ? '#c0392b' : '#7c00ff')
           : reach
             ? (Math.floor(age / 180) % 2 ? '#c0392b' : '#b8860b') : bg;
-      var amount = logic.fmtYen(cutin.at) + '円';
+      var amount = logic.fmtYen(cutin.at) + (comm() ? ' \u00a5' : '円');
       if (!slot) {
         /* Slot off: the old slanted cut-in band. */
         var slide = age < 250 ? (age / 250 - 1) * W
@@ -599,11 +601,11 @@ mgu.run({
           { align: 'right', font: 'bold', literal: true });
         drawLabel(cv, m.text, 44, px + pw / 2 + 110, py + 50, '#ffee00', bandBg);
       } else {
-        drawLabel(cv, m ? m.text : comm() ? '配給抽選!!' : 'スロット!!', 44, px + pw / 2, py + 50,
+        drawLabel(cv, m ? m.text : comm() ? 'Loterie de distribution !!' : 'スロット!!', 44, px + pw / 2, py + 50,
           '#ffee00', bandBg);
       }
       if (view && view.fares) {
-        drawLabel(cv, logic.fmtYen(view.fares.tokyo) + '円', 40,
+        drawLabel(cv, logic.fmtYen(view.fares.tokyo) + (comm() ? ' \u00a5' : '円'), 40,
           px + pw - 150, py + 42, '#ffffff', bandBg);
       }
       if (view) {
@@ -648,25 +650,25 @@ mgu.run({
       var labelY = py + ph - 48;
       var cm = comm();
       if (banner === 'hyper' || hyperSpinning) {
-        drawLabel(cv, cm ? '特別配給!!' : 'ハイパーチャンス!!', 60, px + pw / 2, labelY,
+        drawLabel(cv, cm ? 'Distribution spéciale !!' : 'ハイパーチャンス!!', 60, px + pw / 2, labelY,
           Math.floor(age / 140) % 2 ? '#ffee00' : '#ffffff', bandBg);
       } else if (banner === 'revival') {
-        drawLabel(cv, cm ? '再申請!!' : '復活チャンス!!', 60, px + pw / 2, labelY,
+        drawLabel(cv, cm ? 'Nouvelle demande !!' : '復活チャンス!!', 60, px + pw / 2, labelY,
           Math.floor(age / 140) % 2 ? '#ffee00' : '#ffffff', bandBg);
       } else if (reach) {
-        drawLabel(cv, cm ? 'あと1つ!!' : 'リーチ!!', 60, px + pw / 2, labelY,
+        drawLabel(cv, cm ? "Plus qu'un !!" : 'リーチ!!', 60, px + pw / 2, labelY,
           Math.floor(age / 180) % 2 ? '#ffee00' : '#ffffff', bandBg);
       } else if (age < revealAt) {
         drawLabel(cv, inRevival
-          ? (cm ? '再申請!!' : '復活チャンス!!')
-          : (cm ? '配給抽選!!' : 'スロット!!'),
+          ? (cm ? 'Nouvelle demande !!' : '復活チャンス!!')
+          : (cm ? 'Loterie de distribution !!' : 'スロット!!'),
           48, px + pw / 2, labelY, '#ffee00', bandBg);
       } else if (finalWin) {
-        drawLabel(cv, (cm ? '配給決定!! -' : '大当たり!! -')
-          + logic.fmtYen(discount) + '円',
+        drawLabel(cv, (cm ? 'Distribution accordée !! -' : '大当たり!! -')
+          + logic.fmtYen(discount) + (cm ? ' \u00a5' : '円'),
           56, px + pw / 2, labelY, '#ffd700', bandBg);
       } else {
-        drawLabel(cv, cm ? '配給なし…' : '残念…', 48, px + pw / 2, labelY, '#ffffff', bandBg);
+        drawLabel(cv, cm ? 'Pas de distribution…' : '残念…', 48, px + pw / 2, labelY, '#ffffff', bandBg);
       }
     }
 
@@ -693,35 +695,43 @@ mgu.run({
       cv.strokeRoundRect(px, py, pw, ph, 18, 6, cm ? '#d4af37' : '#ff00c8');
       cv.strokeRoundRect(px + 10, py + 10, pw - 20, ph - 20, 14, 3, '#ffffff');
       target(cv, px, py, pw, ph, function () {}, 'timing-overlay');
-      drawLabel(cv, logic.fmtYen(run.at) + '円', 52, px + 170, py + 50,
+      drawLabel(cv, logic.fmtYen(run.at) + (cm ? ' \u00a5' : '円'), 52, px + 170, py + 50,
         '#ffffff', bg);
-      drawLabel(cv, cm ? '指令イベント' : 'タイミングイベント', 44, px + pw / 2, py + 50,
+      drawLabel(cv, cm ? "Événement d'ordre" : 'タイミングイベント', 44, px + pw / 2, py + 50,
         '#ffee00', bg);
       if (view && view.fares) {
-        drawLabel(cv, logic.fmtYen(view.fares.tokyo) + '円', 40,
+        drawLabel(cv, logic.fmtYen(view.fares.tokyo) + (comm() ? ' \u00a5' : '円'), 40,
           px + pw - 150, py + 42, '#ffffff', bg);
       }
       var cy = py + 220;
       if (phase === 'revival') {
-        drawLabel(cv, cm ? '任務失敗…' : '残念…', 44, px + pw / 2, cy - 88,
+        drawLabel(cv, cm ? 'Mission échouée…' : '残念…', 44, px + pw / 2, cy - 88,
           '#ffffff', bg);
-        drawLabel(cv, cm ? '再申請!!' : '復活チャンス!!', 84, px + pw / 2, cy,
+        drawLabel(cv, cm ? 'Nouvelle demande !!' : '復活チャンス!!', 84, px + pw / 2, cy,
           Math.floor(nowMs / 140) % 2 ? '#ffee00' : '#ffffff', bg);
-        drawLabel(cv, cm ? 'もう1回、同志!!' : 'もう1回!!', 44, px + pw / 2, cy + 84,
+        drawLabel(cv, cm ? 'Encore une fois, camarade !!' : 'もう1回!!', 44, px + pw / 2, cy + 84,
           '#ffffff', bg);
       } else if (phase === 'success') {
-        drawLabel(cv, (cm ? '任務完了!! -' : '成功!! -')
-          + logic.fmtYen(timingMod.REWARD_YEN) + '円',
+        drawLabel(cv, (cm ? 'Mission accomplie !! -' : '成功!! -')
+          + logic.fmtYen(timingMod.REWARD_YEN) + (cm ? ' \u00a5' : '円'),
           84, px + pw / 2, cy, '#ffd700', bg);
       } else if (phase === 'missed') {
-        drawLabel(cv, cm ? '任務失敗…' : '残念…', 72, px + pw / 2, cy, '#ffffff', bg);
+        drawLabel(cv, cm ? 'Mission échouée…' : '残念…', 72, px + pw / 2, cy, '#ffffff', bg);
       } else {
         /* The command, big and blinking, with its arrow / ring. */
         var cmd = run.current.command;
         var blink = Math.floor(nowMs / 220) % 2;
-        drawLabel(cv, cm
-          ? run.current.label.replace('!!', '') + '、同志!!'
-          : run.current.label, cm ? 88 : 104, px + pw / 2, cy - 30,
+        var cmdLabel = cm ? {
+          press: 'Appuie, camarade !!',
+          right: 'À droite, camarade !!',
+          left: 'À gauche, camarade !!',
+          tiltUp: 'Pousse en haut, camarade !!',
+          tiltDown: 'Pousse en bas, camarade !!',
+          tiltRight: 'Pousse à droite, camarade !!'
+        }[cmd] : run.current.label;
+        drawLabel(cv, cmdLabel,
+          cm ? (cmdLabel.length > 22 ? 60 : 76) : 104,
+          px + pw / 2, cy - 30,
           blink ? '#ffee00' : '#ffffff', bg);
         var ax = px + pw / 2, ay = cy + 78;
         if (cmd === 'press') {
@@ -750,7 +760,7 @@ mgu.run({
             [ax + dir * 30, ay + 58], [ax + dir * 30, ay + 26],
             [ax - dir * 90, ay + 26]], (cm ? '#ffd76a' : '#00cfff'));
         }
-        drawLabel(cv, 'コントローラー', 32, px + pw / 2, py + ph - 96,
+        drawLabel(cv, cm ? 'Manette' : 'コントローラー', 32, px + pw / 2, py + ph - 96,
           COL.dim, bg);
         /* Shrinking time gauge: green to red as it runs out. */
         var frac = run.remaining(nowMs);
@@ -776,19 +786,19 @@ mgu.run({
         cm ? '#2b0507' : dp ? '#12002b' : '#0d2c52');
       cv.strokeRoundRect(x, y, w, h, 10, dp || cm ? 6 : 3,
         cm ? '#d4af37' : dp ? hueColor(nowMs / 10, 0.6) : COL.creamEdge);
-      drawLabel(cv, cm ? '配給明細' : '精算リザルト', 44, x + w / 2, y + 42,
+      drawLabel(cv, cm ? 'Détail de distribution' : '精算リザルト', 44, x + w / 2, y + 42,
         dp || cm ? '#ffd700' : COL.white, null);
       var rows = cm ? [
-        ['運行距離', (r.distanceMeters / 1000).toFixed(2) + ' km'],
-        ['運行時間', logic.fmtClock(r.elapsedSeconds)],
-        ['平等運賃', logic.fmtYen(r.fareBeforeSlotYen) + '円'],
-        ['配車', r.geisha ? '+' + logic.fmtYen(r.pickupYen) + '円' : '-'],
-        ['申請', r.yoyaku ? '+' + logic.fmtYen(r.pickupYen) + '円' : '-'],
-        ['平等割', r.shogai ? '-10%' : '-'],
-        ['配給当選', r.slotWins + '回  -'
-          + logic.fmtYen(r.slotDiscountYen) + '円'],
-        ['指令成功', r.timingWins + '回  -'
-          + logic.fmtYen(r.timingDiscountYen) + '円']
+        ['Distance', (r.distanceMeters / 1000).toFixed(2) + ' km'],
+        ['Durée', logic.fmtClock(r.elapsedSeconds)],
+        ['Tarif égalitaire', logic.fmtYen(r.fareBeforeSlotYen) + ' \u00a5'],
+        ['Prise', r.geisha ? '+' + logic.fmtYen(r.pickupYen) + ' \u00a5' : '-'],
+        ['Demande', r.yoyaku ? '+' + logic.fmtYen(r.pickupYen) + ' \u00a5' : '-'],
+        ['Réduction', r.shogai ? '-10%' : '-'],
+        ['Loterie', r.slotWins + ' x  -'
+          + logic.fmtYen(r.slotDiscountYen) + ' \u00a5'],
+        ['Ordres', r.timingWins + ' x  -'
+          + logic.fmtYen(r.timingDiscountYen) + ' \u00a5']
       ] : [
         ['走行距離', (r.distanceMeters / 1000).toFixed(2) + ' km'],
         ['乗車時間', logic.fmtClock(r.elapsedSeconds)],
@@ -807,12 +817,12 @@ mgu.run({
         drawLabel(cv, row[0], 30, rx + 90, ry, COL.dim, null);
         drawLabel(cv, row[1], 32, rx + 330, ry, COL.white, null);
       });
-      drawLabel(cv, cm ? '配給総額' : '最終支払額', 40, x + 240, y + h - 44,
+      drawLabel(cv, cm ? 'Total à distribuer' : '最終支払額', 40, x + 240, y + h - 44,
         dp || cm ? '#ffd700' : COL.cream, null);
       cv.text(logic.fmtYen(r.finalYen), x + 760, y + h - 22, 84,
         dp || cm ? '#ffee00' : COL.white,
         { align: 'right', font: 'num', literal: true });
-      drawLabel(cv, '円', 44, x + 812, y + h - 44,
+      drawLabel(cv, cm ? '\u00a5' : '円', 44, x + 812, y + h - 44,
         dp || cm ? '#ffee00' : COL.white, null);
       cv.text('€' + r.converted.EUR.toFixed(2)
         + '  $' + r.converted.USD.toFixed(2),
@@ -873,9 +883,10 @@ mgu.run({
        * The time gauge greys out while the highway switch stops
        * it charging, and dims while driving too fast to fill. */
       var gaugeRows = [
-        { label: '距離', frac: view.distanceProgress, active: true,
+        { label: cm ? 'Distance' : '距離', frac: view.distanceProgress, active: true,
           note: Math.round(view.distanceRemainingMeters) + 'm' },
-        { label: view.highway ? '高速中' : '時間',
+        { label: view.highway ? (cm ? 'Autoroute' : '高速中')
+            : (cm ? 'Temps' : '時間'),
           frac: view.timeProgress,
           active: !view.highway && view.timeAccumulating,
           stopped: view.highway,
@@ -884,7 +895,7 @@ mgu.run({
       ];
       gaugeRows.forEach(function (g, gi) {
         var gy = 46 + gi * 28, gh = 18, gx = 340, gw = 482;
-        drawLabel(cv, g.label, 24, 298, gy + gh / 2,
+        drawLabel(cv, g.label, cm ? 21 : 24, cm ? 288 : 298, gy + gh / 2,
           g.stopped ? COL.dim : COL.cream, null);
         cv.roundRect(gx, gy, gw, gh, 9, '#22262d');
         var pw = Math.max(0, Math.min(1, g.frac)) * gw;
@@ -920,8 +931,8 @@ mgu.run({
       if (cm) cv.strokeRoundRect(846, 44, 286, 56, 6, 3, '#d4af37');
       if (city === 'tokyo') {
         var st = cm
-          ? (view.mode === 'kuusha' ? '待機中'
-            : view.mode === 'jissha' ? '運行中' : '配給')
+          ? (view.mode === 'kuusha' ? 'En attente'
+            : view.mode === 'jissha' ? 'En course' : 'Distribution')
           : view.mode === 'kuusha' ? '空車' : view.mode === 'jissha' ? '実車' : '支払';
         drawLabel(cv, st, 46, 989, 72, COL.white, statusBg);
       } else {
@@ -948,14 +959,15 @@ mgu.run({
       target(cv, 48, 164, 1084, 176, function () { cycle(1); }, 'fare-city');
       var fareText = '0', unitJp = null, unitLatin = '';
       if (view.fares) {
-        if (city === 'tokyo') { fareText = logic.fmtYen(view.fares.tokyo); unitJp = '円'; }
+        if (city === 'tokyo') { fareText = logic.fmtYen(view.fares.tokyo); unitJp = cm ? '\u00a5' : '円'; }
         else if (city === 'paris') { fareText = logic.fmtEur(view.fares.paris); unitLatin = '€'; }
         else { fareText = logic.fmtUsd(view.fares.nyc); unitLatin = '$'; }
-      } else if (city === 'tokyo') unitJp = '円';
+      } else if (city === 'tokyo') unitJp = cm ? '\u00a5' : '円';
       else unitLatin = city === 'paris' ? '€' : '$';
 
       if (city === 'tokyo') {
-        drawLabel(cv, cm ? '平等運賃' : '運賃', 36, cm ? 160 : 130, 252,
+        drawLabel(cv, cm ? 'Tarif égalitaire' : '運賃',
+          cm ? 30 : 36, cm ? 215 : 130, 252,
           cm ? '#ffd76a' : '#cfe6ff', '#123863');
       }
       else cv.text(city === 'paris' ? 'PRIX' : 'FARE', 76, 264, 34, '#cfe6ff',
@@ -980,12 +992,12 @@ mgu.run({
 
       var discountParts = [];
       if (view.slotDiscountYen > 0) {
-        discountParts.push((cm ? '平等割引 -' : 'スロット割引 -')
-          + logic.fmtYen(view.slotDiscountYen) + '円');
+        discountParts.push((cm ? 'Réduction loterie -' : 'スロット割引 -')
+          + logic.fmtYen(view.slotDiscountYen) + (cm ? ' \u00a5' : '円'));
       }
       if (view.timingDiscountYen > 0) {
-        discountParts.push((cm ? '指令割引 -' : 'タイミング割引 -')
-          + logic.fmtYen(view.timingDiscountYen) + '円');
+        discountParts.push((cm ? 'Réduction ordre -' : 'タイミング割引 -')
+          + logic.fmtYen(view.timingDiscountYen) + (cm ? ' \u00a5' : '円'));
       }
       if (discountParts.length) {
         drawLabel(cv, discountParts.join('  '), 32, 590, 322,
@@ -1022,12 +1034,12 @@ mgu.run({
       var bottoms;
       if (city === 'tokyo') {
         bottoms = cm ? [
-          { jp: '深夜', lit: view.night },
-          { jp: '計画', lit: view.highway },
-          { jp: '平等', lit: view.toggles.shogai },
-          { jp: '申請', lit: view.toggles.yoyaku },
-          { jp: '中継地', lit: view.toggles.keiyuchi > 0 },
-          { jp: '配車', lit: view.toggles.geisha }
+          { jp: 'Nuit', lit: view.night },
+          { jp: 'Plan', lit: view.highway },
+          { jp: 'Égalité', lit: view.toggles.shogai },
+          { jp: 'Demande', lit: view.toggles.yoyaku },
+          { jp: 'Étape', lit: view.toggles.keiyuchi > 0 },
+          { jp: 'Prise', lit: view.toggles.geisha }
         ] : [
           { jp: '早朝', lit: view.night },
           { jp: '高割', lit: view.highway },
@@ -1073,7 +1085,7 @@ mgu.run({
         paris: ['LIBRE', 'EN COURSE', 'A PAYER', 'AUTOROUTE'],
         nyc: ['VACANT', 'HIRED', 'PAY', 'HIGHWAY']
       }[city];
-      var sideJp = cm ? ['待機中', '運行中', '配給', '高速']
+      var sideJp = cm ? ['En attente', 'En course', 'Distribution', 'Autoroute']
         : ['空車', '実車', '支払', '高速'];
       var sideBg = cm ? ['#5c060a', '#a81218', '#7a5200', '#4a0d10']
         : dp ? ['#ff004c', '#00b33c', '#ff8a00', '#0057ff'] : [

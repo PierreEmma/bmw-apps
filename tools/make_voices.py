@@ -55,12 +55,12 @@ LINES = [
     ("voice_pay3", "fr", "Merci beaucoup ! À bientôt !"),
     ("voice_pay4", "ja", "大当たりでしたか？また珍走しましょう！"),
     # Communist mode lines (voice.js startComm / payComm).
-    ("voice_startcomm1", "ja", "同志、ご乗車ありがとうございます。平等に参りましょう。"),
-    ("voice_startcomm2", "ja", "計画通り運行します。安心してお任せください。"),
-    ("voice_startcomm3", "ja", "全ての同志に、平等な運賃を。出発します！"),
-    ("voice_startcomm4", "ja", "配給抽選の準備はできていますか？出発！"),
-    ("voice_paycomm1", "ja", "配給完了です。同志、ありがとうございました。"),
-    ("voice_paycomm2", "ja", "計画は達成されました。またのご乗車を。"),
+    ("voice_startcomm1", "fr", "Camarade, bienvenue à bord. Avançons dans l'égalité !"),
+    ("voice_startcomm2", "fr", "Le plan est en marche. Faites-moi confiance, camarade."),
+    ("voice_startcomm3", "fr", "Un tarif égal pour tous les camarades. En avant !"),
+    ("voice_startcomm4", "fr", "La loterie de distribution est prête. C'est parti, camarade !"),
+    ("voice_paycomm1", "fr", "Distribution terminée. Merci, camarade !"),
+    ("voice_paycomm2", "fr", "Le plan est accompli. À bientôt, camarade !"),
 ]
 
 LEVELS = [("soft", 0.16), ("on", 0.45)]  # peak, like make_sounds.py
@@ -70,15 +70,38 @@ LEVELS = [("soft", 0.16), ("on", 0.45)]  # peak, like make_sounds.py
 # with original wording, and a short closing chime. Inspired by the
 # airline arrival-jingle format only - no airline audio or melody
 # is used or reproduced.
-# Communist-mode hired fanfare (voice_anthem): the opening phrase
-# of the Soviet anthem melody (Alexander Alexandrov, died 1946 -
-# melody out of copyright; no lyrics used), synthesized here as
-# a solemn orchestra. C major, 80 BPM, score rhythm: a short
-# pickup G, a long held C, then G A B E | E A G F G and a long
-# final C (scale degrees 5 1' 5 6 7 3 3 6 5 4 5 1'), over the
-# C -> Em -> F -> C harmony, about nine seconds with hall echo.
+# Communist-mode hired fanfare (voice_anthem): the closing phrase
+# of the refrain of L'Internationale - "L'Internationale sera le
+# genre humain" (Pierre De Geyter, died 1932, words by Eugene
+# Pottier, died 1887; melody and words out of copyright, no
+# lyrics sung). Checked against the published score: in C major
+# the phrase runs D D D B G G F# G | E (held) A B C B D E F# G
+# (held), dotted march rhythm, ending on the dominant-side G.
+# Played at a march tempo (115 BPM) it lasts about 9.3 seconds
+# with the hall tail.
+# Rendered from sampled instruments (GeneralUser GS SoundFont by
+# S. Christian Collins, License v2.0 - unrestricted use for music
+# creation; the font itself is NOT shipped, only the rendered
+# clip) through TinySoundFont (MIT). Point TAXI_ANTHEM_SF2 at
+# GeneralUser-GS.sf2 and TAXI_TSF_H at tsf.h; without them the
+# older harmonic-synth version below is used as a fallback.
 ANTHEM_KEY = "voice_anthem"
-ANTHEM_TEXT = "(instrumental brass: anthem opening phrase, no lyrics)"
+ANTHEM_TEXT = "(instrumental: L'Internationale refrain closing phrase, no lyrics)"
+# (start beat, beats, melody MIDI, pad MIDIs, bass MIDI)
+ANTHEM_BEAT = 60.0 / 115.0
+ANTHEM_PHRASE = [
+    (0.0, 0.75, 74, [59, 62], 43), (0.75, 0.25, 74, [59, 62], 43),
+    (1.0, 1.5, 74, [59, 67], 43), (2.5, 0.5, 71, [59, 62], 43),
+    (3.0, 0.75, 67, [59, 62], 43), (3.75, 0.25, 67, [59, 62], 43),
+    (4.0, 0.75, 66, [57, 62], 38), (4.75, 0.25, 67, [59, 62], 43),
+    (5.0, 2.5, 76, [60, 67], 36), (7.5, 0.5, 69, [66, 69], 38),
+    (8.0, 0.75, 71, [59, 62], 43), (8.75, 0.25, 72, [60, 64], 36),
+    (9.0, 1.0, 71, [59, 62], 43), (10.0, 1.0, 74, [59, 62], 43),
+    (11.0, 1.0, 76, [60, 64], 36), (12.0, 1.0, 78, [62, 66], 38),
+    (13.0, 3.0, 79, [59, 62], 43),
+]
+# Timpani arrivals: (start beat, MIDI pitch, velocity)
+ANTHEM_TIMPANI = [(0.0, 55, 100), (5.0, 52, 108), (13.0, 55, 120)]
 
 JINGLE_KEY = "voice_jingle"
 JINGLE_TEXT = ("Thank you for riding with us. Last year, over "
@@ -283,46 +306,31 @@ def _timpani(buf, start, freq, gain):
         buf[i] += gain * env * (tone + noise)
 
 
-def anthem_samples():
-    """Opening phrase of the anthem, orchestra style, ~9 s.
+def _anthem_samples_synth():
+    """Refrain closing phrase, harmonic-synth orchestra, ~9 s.
 
-    C major at 80 BPM (beat = 0.75 s). Melody (start beat, length
-    in beats, Hz): short pickup G4, long C5, G4 A4 B4, held E4,
-    then E4 A4 G4 F4 G4 into a long final C5. Trumpets carry the
-    melody (with a quiet octave sheen), horns double it an octave
-    down and hold the chord pads, low brass plays the roots, and
-    timpani marks the big arrivals. Harmony: C -> Em -> F -> C.
+    Same ANTHEM_PHRASE as the sampled render, converted to Hz.
+    Trumpets carry the melody (with a quiet octave sheen), horns
+    double it an octave down and hold the chord pads, low brass
+    plays the roots, and timpani marks the big arrivals.
     """
-    beat = 60.0 / 80.0
-    # Note frequencies (equal temperament).
-    C3, E3, F3, G3 = 130.81, 164.81, 174.61, 196.00
-    C4, E4, F4, G4, A4, B4, C5 = (261.63, 329.63, 349.23, 392.00,
-                                   440.00, 493.88, 523.25)
-    # (start beat, beats, melody Hz, chord pad Hz list, bass Hz)
-    phrase = [
-        (0.0, 0.5, G4, [C4, E4], C3 / 2),        # pickup, C
-        (0.5, 2.0, C5, [E4, G4], C3 / 2),        # long C
-        (2.5, 0.5, G4, [E4, B4 / 2], E3 / 2),    # Em
-        (3.0, 0.5, A4, [E4, B4 / 2], E3 / 2),
-        (3.5, 1.0, B4, [E4, G4], E3 / 2),
-        (4.5, 1.5, E4, [G4, B4], E3 / 2),        # held E
-        (6.0, 0.5, E4, [F4, A4], F3 / 2),        # F
-        (6.5, 0.5, A4, [F4, C5], F3 / 2),
-        (7.0, 0.5, G4, [F4, A4], F3 / 2),
-        (7.5, 0.5, F4, [A4, C5], F3 / 2),
-        (8.0, 1.0, G4, [E4, G4], C3 / 2),        # back to C
-        (9.0, 2.5, C5, [E4, G4], C3 / 2),        # long final C
-    ]
+    beat = ANTHEM_BEAT
+
+    def hz(midi):
+        return 440.0 * 2.0 ** ((midi - 69) / 12.0)
+
+    phrase = [(st, ln, hz(mel), [hz(p) for p in pad], hz(bass))
+              for st, ln, mel, pad, bass in ANTHEM_PHRASE]
     trumpet = [1.0, 0.72, 0.5, 0.34, 0.22, 0.14, 0.09, 0.05]
     horn = [1.0, 0.45, 0.2, 0.09, 0.04]
     low = [1.0, 0.5, 0.24, 0.1]
-    total = (11.5 * beat) + 1.0                    # phrase + hall tail
+    total = (16.0 * beat) + 1.0                    # phrase + hall tail
     buf = [0.0] * int(total * PCM_RATE)
     for start_b, beats, mel, pad, bass in phrase:
         start = start_b * beat
         dur = beats * beat + 0.06                  # slight legato overlap
         # Gentle crescendo across the phrase.
-        swell = 0.82 + 0.3 * (start_b / 11.5)
+        swell = 0.82 + 0.3 * (start_b / 16.0)
         # Trumpets: melody, a detuned partner, quiet octave sheen.
         _orch_note(buf, start, dur, mel, 0.34 * swell, trumpet,
                    attack=0.035)
@@ -341,10 +349,9 @@ def anthem_samples():
                    attack=0.06, vibrato=0.0015)
         _orch_note(buf, start, dur, bass * 2, 0.16 * swell, low,
                    attack=0.06, vibrato=0.0015)
-    # Timpani on the arrivals: pickup, long C, held E, final C.
-    for start_b, freq, gain in [(0.0, C3, 0.5), (0.5, C3, 0.62),
-                                (4.5, E3, 0.5), (9.0, C3, 0.72)]:
-        _timpani(buf, start_b * beat, freq, gain)
+    # Timpani on the arrivals: first note, held E, final G.
+    for start_b, key, vel in ANTHEM_TIMPANI:
+        _timpani(buf, start_b * beat, hz(key), vel / 160.0)
     # Hall reverb: feedback-style decaying taps, longer than the
     # cabin echo fanfare() uses, lowpassed by averaging neighbours
     # so the tail darkens instead of ringing metallically.
@@ -357,6 +364,264 @@ def anthem_samples():
                 buf[i] += amp * 0.5 * (dry[i - d] + dry[i - d + 1])
     peak = max(abs(x) for x in buf) or 1
     return [x / peak * 0.9 for x in buf]
+
+# --- Sampled-orchestra anthem rendering ---------------------------
+# A tiny TinySoundFont (MIT) event renderer, compiled on the fly.
+# Events: "<t> on <ch> <preset> <key> <vel>" / "off" / "pan" /
+# "vol" / "tune"; preset >= 128 encodes bank * 128 + program.
+_ANTHEM_RENDER_C = r'''
+#define TSF_IMPLEMENTATION
+#include "tsf.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef struct { double t; int kind; int ch; int preset; int key; float val; } Ev;
+static int cmp_ev(const void* a, const void* b) {
+    double d = ((const Ev*)a)->t - ((const Ev*)b)->t;
+    return d < 0 ? -1 : d > 0 ? 1 : 0;
+}
+int main(int argc, char** argv) {
+    if (argc < 5) return 1;
+    double seconds = atof(argv[4]);
+    int rate = argc > 5 ? atoi(argv[5]) : 44100;
+    FILE* ef = fopen(argv[2], "r");
+    if (!ef) return 1;
+    Ev* evs = NULL; size_t nev = 0, cap = 0;
+    char line[256];
+    while (fgets(line, sizeof line, ef)) {
+        Ev e; char word[16];
+        if (sscanf(line, "%lf %15s", &e.t, word) != 2) continue;
+        e.preset = -1; e.key = 0; e.val = 0;
+        if (strcmp(word, "on") == 0) {
+            e.kind = 1;
+            sscanf(line, "%lf %*s %d %d %d %f", &e.t, &e.ch, &e.preset, &e.key, &e.val);
+        } else if (strcmp(word, "off") == 0) {
+            e.kind = 0; sscanf(line, "%lf %*s %d %d", &e.t, &e.ch, &e.key);
+        } else if (strcmp(word, "pan") == 0) {
+            e.kind = 2; sscanf(line, "%lf %*s %d %f", &e.t, &e.ch, &e.val);
+        } else if (strcmp(word, "vol") == 0) {
+            e.kind = 3; sscanf(line, "%lf %*s %d %f", &e.t, &e.ch, &e.val);
+        } else if (strcmp(word, "tune") == 0) {
+            e.kind = 4; sscanf(line, "%lf %*s %d %f", &e.t, &e.ch, &e.val);
+        } else continue;
+        if (nev == cap) { cap = cap ? cap * 2 : 256; evs = realloc(evs, cap * sizeof(Ev)); }
+        evs[nev++] = e;
+    }
+    fclose(ef);
+    qsort(evs, nev, sizeof(Ev), cmp_ev);
+    tsf* f = tsf_load_filename(argv[1]);
+    if (!f) return 1;
+    tsf_set_output(f, TSF_STEREO_INTERLEAVED, rate, 0.0f);
+    tsf_set_max_voices(f, 256);
+    FILE* out = fopen(argv[3], "wb");
+    if (!out) return 1;
+    long total = (long)(seconds * rate), done = 0;
+    size_t ei = 0;
+    float buf[4096 * 2];
+    while (done < total) {
+        long chunk = total - done;
+        if (chunk > 4096) chunk = 4096;
+        long slice = 0;
+        while (slice < chunk) {
+            long nxt = chunk;
+            if (ei < nev) {
+                long evs_at = (long)(evs[ei].t * rate) - done;
+                if (evs_at < slice) evs_at = slice;
+                if (evs_at < nxt) nxt = evs_at;
+            }
+            if (nxt > slice) {
+                tsf_render_float(f, buf, (int)(nxt - slice), 0);
+                fwrite(buf, sizeof(float) * 2, nxt - slice, out);
+                slice = nxt;
+            }
+            while (ei < nev && (long)(evs[ei].t * rate) - done <= slice) {
+                Ev* e = &evs[ei++];
+                switch (e->kind) {
+                    case 1:
+                        if (e->preset >= 128)
+                            tsf_channel_set_bank_preset(f, e->ch, e->preset / 128, e->preset % 128);
+                        else if (e->preset >= 0)
+                            tsf_channel_set_presetnumber(f, e->ch, e->preset, 0);
+                        tsf_channel_note_on(f, e->ch, e->key, e->val);
+                        break;
+                    case 0: tsf_channel_note_off(f, e->ch, e->key); break;
+                    case 2: tsf_channel_set_pan(f, e->ch, e->val); break;
+                    case 3: tsf_channel_set_volume(f, e->ch, e->val); break;
+                    case 4: tsf_channel_set_tuning(f, e->ch, e->val); break;
+                }
+            }
+            if (nxt == slice && ei >= nev) {
+                tsf_render_float(f, buf, (int)(chunk - slice), 0);
+                fwrite(buf, sizeof(float) * 2, chunk - slice, out);
+                slice = chunk;
+            }
+        }
+        done += chunk;
+    }
+    fclose(out);
+    tsf_close(f);
+    return 0;
+}
+'''
+
+
+def _anthem_events():
+    """Orchestral arrangement of the phrase as renderer events.
+
+    Three trumpets (one the Trumpet 2 variation) carry the melody
+    with a few cents of detune and millisecond timing spread, a
+    brass section and solo horn fill underneath, horns hold the
+    pads, trombone/tuba/cello the roots, slow strings a thin pad
+    and timpani marks the arrivals. Velocities swell across the
+    phrase (crescendo); a fixed seed keeps renders reproducible.
+    """
+    import random
+    rng = random.Random(20261229)
+    beat = ANTHEM_BEAT
+    phrase = ANTHEM_PHRASE
+    events = []
+
+    def setup(ch, pan, vol, tune=0.0):
+        events.append((0.0, "pan %d %s" % (ch, pan)))
+        events.append((0.0, "vol %d %s" % (ch, vol)))
+        if tune:
+            events.append((0.0, "tune %d %s" % (ch, tune)))
+
+    def note(ch, preset, start_b, beats, key, vel,
+             jitter=0.012, legato=0.10):
+        t = max(0.0, start_b * beat + rng.uniform(-jitter, jitter))
+        v = max(0.05, min(1.0, vel / 127.0 * rng.uniform(0.94, 1.05)))
+        events.append((t, "on %d %d %d %.3f" % (ch, preset, key, v)))
+        events.append((t + beats * beat + legato, "off %d %d" % (ch, key)))
+
+    # 0-2 trumpets, 3 brass section, 4-5 horns, 6 trombone,
+    # 7 tuba, 8-9 slow strings, 10 cello, 11 timpani (GM programs;
+    # +128 = bank 1 variation, +8*128 = bank 8 variation).
+    setup(0, 0.42, 0.95); setup(1, 0.58, 0.85, 0.04)
+    setup(2, 0.50, 0.70, -0.03); setup(3, 0.50, 0.55)
+    setup(4, 0.34, 0.80); setup(5, 0.66, 0.80)
+    setup(6, 0.40, 0.75); setup(7, 0.55, 0.90)
+    setup(8, 0.28, 0.50); setup(9, 0.72, 0.50)
+    setup(10, 0.62, 0.55); setup(11, 0.50, 0.90)
+    for start_b, beats, mel, pad, bass in phrase:
+        swell = 0.85 + 0.35 * (start_b / 16.0)
+        tvel = 88 * swell
+        note(0, 56, start_b, beats, mel, tvel)
+        note(1, 128 + 56, start_b, beats, mel, tvel * 0.82, jitter=0.018)
+        note(2, 56, start_b, beats, mel, tvel * 0.62, jitter=0.022)
+        note(3, 8 * 128 + 61, start_b, beats, mel - 12, 62 * swell,
+             jitter=0.016)
+        note(4, 128 + 60, start_b, beats, mel - 12, 74 * swell,
+             jitter=0.020, legato=0.16)
+        note(4, 60, start_b, beats, pad[0] - 12, 58 * swell,
+             jitter=0.024, legato=0.18)
+        note(5, 60, start_b, beats, pad[1] - 12, 58 * swell,
+             jitter=0.024, legato=0.18)
+        note(6, 57, start_b, beats, bass + 12, 72 * swell, jitter=0.016)
+        note(7, 58, start_b, beats, bass, 84 * swell, jitter=0.014)
+        note(8, 49, start_b, beats, pad[0], 44 * swell,
+             jitter=0.030, legato=0.22)
+        note(9, 49, start_b, beats, pad[1], 44 * swell,
+             jitter=0.030, legato=0.22)
+        note(8, 49, start_b, beats, mel, 34 * swell,
+             jitter=0.032, legato=0.22)
+        note(10, 42, start_b, beats, bass + 12, 52 * swell,
+             jitter=0.020, legato=0.16)
+    for start_b, key, vel in ANTHEM_TIMPANI:
+        note(11, 47, start_b, 1.2, key, vel, jitter=0.004, legato=0.4)
+    events.sort(key=lambda e: e[0])
+    return "".join("%.4f %s\n" % e for e in events)
+
+
+def _anthem_samples_sf2(sf2, tsf_h):
+    """Render the phrase with sampled instruments + hall reverb.
+
+    Returns mono float samples at PCM_RATE, peak 0.9, 9.3 s.
+    Needs numpy and a C compiler; raises on any failure so the
+    caller can fall back to the harmonic synth.
+    """
+    import shutil
+    import numpy as np
+    rate = 44100
+    seconds = 9.3
+    with tempfile.TemporaryDirectory() as td:
+        src = os.path.join(td, "render.c")
+        exe = os.path.join(td, "render")
+        ev = os.path.join(td, "events.txt")
+        raw = os.path.join(td, "dry.f32")
+        with open(src, "w") as fh:
+            fh.write(_ANTHEM_RENDER_C)
+        shutil.copy(tsf_h, os.path.join(td, "tsf.h"))
+        cc = shutil.which("cc") or shutil.which("gcc")
+        if not cc:
+            raise RuntimeError("no C compiler")
+        subprocess.run([cc, "-O2", "-o", exe, src, "-lm"], check=True)
+        with open(ev, "w") as fh:
+            fh.write(_anthem_events())
+        subprocess.run([exe, sf2, ev, raw, str(seconds), str(rate)],
+                       check=True)
+        dry = np.fromfile(raw, dtype=np.float32).reshape(-1, 2)
+    dry = dry.astype(np.float64)
+    # Hall reverb: stereo impulse responses of exponentially
+    # decaying noise that darkens over time, plus cross-fed early
+    # reflections, convolved with the dry render.
+    ir_len = int(2.4 * rate)
+    t = np.arange(ir_len) / rate
+    rng = np.random.default_rng(7)
+    irs = []
+    for _ in range(2):
+        noise = rng.standard_normal(ir_len)
+        out = np.zeros(ir_len)
+        coef = np.linspace(0.55, 0.06, ir_len)
+        acc = 0.0
+        for i in range(ir_len):
+            acc += coef[i] * (noise[i] - acc)
+            out[i] = acc
+        env = np.exp(-3.2 * t) * (1.0 - np.exp(-t / 0.012))
+        irs.append(out * env)
+    irs = np.array(irs).T
+    irs /= np.sqrt((irs ** 2).sum(axis=0))
+
+    def conv(x, h):
+        n = 1 << int(np.ceil(np.log2(len(x) + len(h))))
+        return np.fft.irfft(np.fft.rfft(x, n) * np.fft.rfft(h, n), n)[:len(x)]
+
+    wet = np.stack([conv(dry[:, 0], irs[:, 0]),
+                    conv(dry[:, 1], irs[:, 1])], axis=1)
+    for delay_ms, amp in [(23, 0.16), (41, 0.12), (67, 0.09), (103, 0.06)]:
+        d = int(delay_ms / 1000 * rate)
+        wet[d:] += amp * dry[:-d][:, ::-1]
+    mix = dry + 0.42 * wet
+    mix = mix / (np.abs(mix).max() or 1.0) * 0.9
+    # The shipped clip is mono at PCM_RATE (encode_mp3 duplicates
+    # it to stereo, mix.js upsamples the ADPCM copy).
+    mono = mix.mean(axis=1)
+    pos = np.arange(int(seconds * PCM_RATE)) * rate / PCM_RATE
+    mono24 = np.interp(pos, np.arange(len(mono)), mono)
+    mono24 = mono24 / (np.abs(mono24).max() or 1.0) * 0.9
+    return [float(x) for x in mono24]
+
+
+def anthem_samples():
+    """Opening phrase, sampled orchestra when the font is present.
+
+    Set TAXI_ANTHEM_SF2 (GeneralUser-GS.sf2) and TAXI_TSF_H
+    (TinySoundFont's tsf.h); otherwise the harmonic-synth version
+    is used, which sounds noticeably more synthetic.
+    """
+    sf2 = os.environ.get("TAXI_ANTHEM_SF2", "")
+    tsf_h = os.environ.get("TAXI_TSF_H", "")
+    if sf2 and tsf_h and os.path.exists(sf2) and os.path.exists(tsf_h):
+        try:
+            return _anthem_samples_sf2(sf2, tsf_h)
+        except Exception as exc:  # fall back rather than fail the build
+            print("anthem: sampled render failed (%s), "
+                  "using synth fallback" % exc)
+    else:
+        print("anthem: TAXI_ANTHEM_SF2/TAXI_TSF_H not set, "
+              "using synth fallback")
+    return _anthem_samples_synth()
+
 
 def jingle_samples():
     """Arrival jingle: bright brass call, announcement, reprise.

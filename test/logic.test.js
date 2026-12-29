@@ -342,17 +342,18 @@ assert.strictEqual(logic.modeLampLabel('tokyo', false), '賃走');
 assert.strictEqual(logic.modeLampLabel('paris', true), null);
 assert.strictEqual(logic.modeLampLabel('nyc', false), null);
 
-/* Communist mode: 同志 lamp, plan-flavoured cut-ins at the same
+/* Communist mode: Camarade lamp, French plan-flavoured cut-ins
+ * at the same
  * marks, dopamine words untouched. */
-assert.strictEqual(logic.modeLampLabel('tokyo', 'communist'), '同志');
+assert.strictEqual(logic.modeLampLabel('tokyo', 'communist'), 'Camarade');
 assert.strictEqual(logic.modeLampLabel('tokyo', 'dopa'), '珍走');
 assert.strictEqual(logic.modeLampLabel('tokyo', 'yazaki'), '賃走');
 assert.strictEqual(logic.modeLampLabel('paris', 'communist'), null);
-assert.strictEqual(logic.milestoneFor('communist', 1000).text, '計画開始!!');
-assert.strictEqual(logic.milestoneFor('communist', 2500).text, '五カ年計画 順調!!');
-assert.strictEqual(logic.milestoneFor('communist', 5000).text, '生産目標 達成!!');
-assert.strictEqual(logic.milestoneFor('communist', 7500).text, '同志、限界突破!!');
-assert.strictEqual(logic.milestoneFor('communist', 10000).text, '大躍進!!');
+assert.strictEqual(logic.milestoneFor('communist', 1000).text, 'Le plan commence !!');
+assert.strictEqual(logic.milestoneFor('communist', 2500).text, 'Plan quinquennal !!');
+assert.strictEqual(logic.milestoneFor('communist', 5000).text, 'Objectif atteint !!');
+assert.strictEqual(logic.milestoneFor('communist', 7500).text, 'Au-delà des limites !!');
+assert.strictEqual(logic.milestoneFor('communist', 10000).text, 'Grand Bond en avant !!');
 assert.strictEqual(logic.milestoneFor('dopa', 2500).text, '突入!!');
 assert.strictEqual(logic.milestoneFor('communist', 1500), null);
 assert.deepStrictEqual(

@@ -25,14 +25,14 @@ var MILESTONES = [
 ];
 
 /* Communist mode cut-ins: same marks and mechanics as dopamine,
- * deep-red / gold bands and plan-flavoured words. Generic red and
+ * deep-red / gold bands and plan-flavoured French words. Generic red and
  * gold styling only - no real party or state emblems. */
 var MILESTONES_COMMUNIST = [
-  { at: 1000, text: '計画開始!!', latin: '', bg: '#8f0f14', bg2: '#d4af37', slot: 1 },
-  { at: 2500, text: '五カ年計画 順調!!', latin: '', bg: '#a81218', bg2: '#ffd76a', slot: 1 },
-  { at: 5000, text: '生産目標 達成!!', latin: '', bg: '#7a0a10', bg2: '#d4af37', slot: 5 },
-  { at: 7500, text: '同志、限界突破!!', latin: '', bg: '#5c060a', bg2: '#e05548', slot: 1 },
-  { at: 10000, text: '大躍進!!', latin: '', bg: '#8f0f14', bg2: '#ffee00', slot: 5 }
+  { at: 1000, text: 'Le plan commence !!', latin: '', bg: '#8f0f14', bg2: '#d4af37', slot: 1 },
+  { at: 2500, text: 'Plan quinquennal !!', latin: '', bg: '#a81218', bg2: '#ffd76a', slot: 1 },
+  { at: 5000, text: 'Objectif atteint !!', latin: '', bg: '#7a0a10', bg2: '#d4af37', slot: 5 },
+  { at: 7500, text: 'Au-delà des limites !!', latin: '', bg: '#5c060a', bg2: '#e05548', slot: 1 },
+  { at: 10000, text: 'Grand Bond en avant !!', latin: '', bg: '#8f0f14', bg2: '#ffee00', slot: 5 }
 ];
 
 /* The cut-in shown for a mark in a meter style ('dopa' default,
@@ -82,12 +82,13 @@ function demoSpeed(elapsedSeconds) {
 }
 
 /* The top-left lamp: 賃走 on the Yazaki face, 珍走 in dopamine
- * mode (a pun the owner asked for), 同志 in communist mode.
+ * mode (a pun the owner asked for), Camarade in communist
+ * mode (the whole communist face is labelled in French).
  * Accepts the style name, or the old boolean (true = dopamine).
  * Tokyo only; other cities show their tarif/rate text instead. */
 function modeLampLabel(city, style) {
   if (city !== 'tokyo') return null;
-  if (style === 'communist') return '同志';
+  if (style === 'communist') return 'Camarade';
   return style === 'dopa' || style === true ? '珍走' : '賃走';
 }
 

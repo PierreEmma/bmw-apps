@@ -59,7 +59,8 @@ assert.strictEqual(voice.pick('startComm', function () { return 0; }),
 assert.strictEqual(voice.pick('payComm', function () { return 0.99; }),
   'voice_paycomm2');
 
-/* Anthem fanfare: both loudness clips + mix PCM, 4-6 s,
+/* Anthem fanfare (L'Internationale refrain closing phrase):
+ * both loudness clips + mix PCM, about nine seconds,
  * instrumental (no lyrics in the text entry). */
 assert.ok(clips.clips.voice_anthem_soft, 'anthem soft');
 assert.ok(clips.clips.voice_anthem_on, 'anthem on');
