@@ -342,24 +342,39 @@ assert.strictEqual(logic.modeLampLabel('tokyo', false), '賃走');
 assert.strictEqual(logic.modeLampLabel('paris', true), null);
 assert.strictEqual(logic.modeLampLabel('nyc', false), null);
 
-/* Communist mode: Camarade lamp, French plan-flavoured cut-ins
- * at the same
+/* Soviet / Commune modes: Товарищ / Camarade lamps, Russian and
+ * French plan-flavoured cut-ins at the same
  * marks, dopamine words untouched. */
-assert.strictEqual(logic.modeLampLabel('tokyo', 'communist'), 'Camarade');
+assert.strictEqual(logic.modeLampLabel('tokyo', 'commune'), 'Camarade');
+assert.strictEqual(logic.modeLampLabel('tokyo', 'soviet'), 'Товарищ');
+/* The old single 'communist' value carries over to Soviet. */
+assert.strictEqual(logic.modeLampLabel('tokyo', 'communist'), 'Товарищ');
 assert.strictEqual(logic.modeLampLabel('tokyo', 'dopa'), '珍走');
 assert.strictEqual(logic.modeLampLabel('tokyo', 'yazaki'), '賃走');
-assert.strictEqual(logic.modeLampLabel('paris', 'communist'), null);
-assert.strictEqual(logic.milestoneFor('communist', 1000).text, 'Le plan commence !!');
-assert.strictEqual(logic.milestoneFor('communist', 2500).text, 'Plan quinquennal !!');
-assert.strictEqual(logic.milestoneFor('communist', 5000).text, 'Objectif atteint !!');
-assert.strictEqual(logic.milestoneFor('communist', 7500).text, 'Au-delà des limites !!');
-assert.strictEqual(logic.milestoneFor('communist', 10000).text, 'Grand Bond en avant !!');
+assert.strictEqual(logic.modeLampLabel('paris', 'commune'), null);
+assert.strictEqual(logic.modeLampLabel('paris', 'soviet'), null);
+assert.strictEqual(logic.milestoneFor('commune', 1000).text, 'Le plan commence !!');
+assert.strictEqual(logic.milestoneFor('commune', 2500).text, 'Plan quinquennal !!');
+assert.strictEqual(logic.milestoneFor('commune', 5000).text, 'Objectif atteint !!');
+assert.strictEqual(logic.milestoneFor('commune', 7500).text, 'Au-delà des limites !!');
+assert.strictEqual(logic.milestoneFor('commune', 10000).text, 'Grand Bond en avant !!');
+assert.strictEqual(logic.milestoneFor('soviet', 1000).text, 'План начался !!');
+assert.strictEqual(logic.milestoneFor('soviet', 2500).text, 'Пятилетка идёт !!');
+assert.strictEqual(logic.milestoneFor('soviet', 5000).text, 'Цель достигнута !!');
+assert.strictEqual(logic.milestoneFor('soviet', 7500).text, 'Предел преодолён !!');
+assert.strictEqual(logic.milestoneFor('soviet', 10000).text, 'Большой скачок !!');
+assert.strictEqual(logic.milestoneFor('communist', 2500).text, 'Пятилетка идёт !!');
 assert.strictEqual(logic.milestoneFor('dopa', 2500).text, '突入!!');
-assert.strictEqual(logic.milestoneFor('communist', 1500), null);
+assert.strictEqual(logic.milestoneFor('commune', 1500), null);
+assert.strictEqual(logic.milestoneFor('soviet', 1500), null);
 assert.deepStrictEqual(
-  logic.MILESTONES_COMMUNIST.map(function (m) { return m.at; }),
+  logic.MILESTONES_COMMUNE.map(function (m) { return m.at; }),
   logic.MILESTONES.map(function (m) { return m.at; }),
-  'communist cut-ins fire at the dopamine marks');
+  'commune cut-ins fire at the dopamine marks');
+assert.deepStrictEqual(
+  logic.MILESTONES_SOVIET.map(function (m) { return m.at; }),
+  logic.MILESTONES.map(function (m) { return m.at; }),
+  'soviet cut-ins fire at the dopamine marks');
 
 
 /* Hyper chance win: 775 at a plain mark, third reel respins to

@@ -19,7 +19,11 @@ assert.strictEqual(sound.clipForMilestone(10000, 'on'), 'cutin5_on');
 assert.strictEqual(sound.clipForMilestone(3000, 'on'), null);
 assert.strictEqual(sound.clipForMilestone(1000, 'off'), null);
 assert.strictEqual(sound.clipForAnthem('on'), 'voice_anthem_on');
-assert.strictEqual(sound.clipForAnthem('soft'), 'voice_anthem_soft');
+assert.strictEqual(sound.clipForAnthem('soft', 'commune'), 'voice_anthem_soft');
+assert.strictEqual(sound.clipForAnthem('on', 'soviet'),
+  'voice_anthem_soviet_on');
+assert.strictEqual(sound.clipForAnthem('soft', 'communist'),
+  'voice_anthem_soviet_soft');
 assert.strictEqual(sound.clipForAnthem('off'), null);
 assert.strictEqual(sound.clipForSlot('spin', 'on'), 'slotspin_on');
 assert.strictEqual(sound.clipForSlot('reach', 'soft'), 'slotreach_soft');

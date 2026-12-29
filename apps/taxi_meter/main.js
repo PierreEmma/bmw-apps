@@ -100,12 +100,24 @@ mgu.run({
         return settings.get('soundChannel') || 'auto';
       }
     });
-    function style() { return settings.get('meterStyle') || 'dopa'; }
+    /* The old single 'communist' setting value carries over to
+     * the Soviet face. */
+    function style() {
+      var v = settings.get('meterStyle') || 'dopa';
+      return v === 'communist' ? 'soviet' : v;
+    }
     function dopa() { return style() === 'dopa'; }
-    function comm() { return style() === 'communist'; }
-    /* Dopamine and communist share the party machinery (cut-ins,
-     * slot, timing event, flash, LED, sound, voices); only the
-     * face and the words differ. */
+    function sov() { return style() === 'soviet'; }
+    function fr() { return style() === 'commune'; }
+    function comm() { return sov() || fr(); }
+    /* Label picker for the three festive faces: French on the
+     * Commune face, Russian on the Soviet face, Japanese else. */
+    function T(frText, ruText, jpText) {
+      return fr() ? frText : sov() ? ruText : jpText;
+    }
+    /* Dopamine, Soviet and Commune share the party machinery
+     * (cut-ins, slot, timing event, flash, LED, sound, voices);
+     * only the face and the words differ. */
     function festive() { return dopa() || comm(); }
     function soundLevel() { return festive() ? settings.get('sound') || 'on' : 'off'; }
     function syncLed() {
@@ -114,7 +126,7 @@ mgu.run({
         && settings.get('timingEvent') !== false);
       var on = festive() && settings.get('ambientLed') !== false;
       if (on && !ambientStarted) { ambientStarted = true; ambient.start(); }
-      /* Communist mode alternates two slots (red/gold intent; the
+      /* Soviet/Commune alternates two slots (red/gold intent; the
        * palette itself is the car's) instead of the rainbow. */
       ambient.setCycling(on, comm() ? [1, 5] : null);
       if (soundLevel() === 'off') { sound.stop(); mix.stop(); }
@@ -140,7 +152,7 @@ mgu.run({
     function startCutin(e, nowMs) {
       var milestone = e.type === 'milestone' ? e.milestone : null;
       if (milestone && comm()) {
-        milestone = logic.milestoneFor('communist', milestone.at) || milestone;
+        milestone = logic.milestoneFor(style(), milestone.at) || milestone;
       }
       cutin = {
         milestone: milestone,
@@ -373,10 +385,13 @@ mgu.run({
       if (before !== 'jissha' && trip.trip.mode === 'jissha'
           && voiceOn) {
         /* Random hired line (voice.js weights, one rare line);
-         * communist mode gets its solemn brass anthem phrase
-         * first, then a plan-flavoured line behind it. */
-        if (comm()) sound.anthem(soundLevel());
-        sound.voice(comm() ? 'startComm' : 'start', soundLevel());
+         * Soviet/Commune gets its anthem phrase first (Soviet
+         * anthem opening / L'Internationale refrain closing),
+         * then a plan-flavoured line behind it. */
+        if (comm()) sound.anthem(soundLevel(), style());
+        if (!sov()) {
+          sound.voice(fr() ? 'startComm' : 'start', soundLevel());
+        }
       }
       if (before !== 'shiharai' && trip.trip.mode === 'shiharai') {
         cutin = null;
@@ -393,7 +408,7 @@ mgu.run({
           } else {
             sound.pay(soundLevel());
             /* Queued behind the fanfare, never stacked on it. */
-            if (voiceOn) sound.voice(comm() ? 'payComm' : 'pay', soundLevel());
+            if (voiceOn && !sov()) sound.voice(fr() ? 'payComm' : 'pay', soundLevel());
           }
         }
       }
@@ -431,7 +446,8 @@ mgu.run({
       cv.roundRect(x, y, w, h, 16, bg);
       cv.strokeRoundRect(x, y, w, h, 16, dopaBg ? 4 : 2,
         dopaBg ? (lit ? '#ffee00' : COL.white) : COL.creamEdge);
-      if (jp) drawLabel(cv, jp, 32, x + w / 2, y + h / 2, fg, bg);
+      if (jp) drawLabel(cv, jp, jp.length > 7 ? 26 : 32,
+        x + w / 2, y + h / 2, fg, bg);
       else cv.text(latin, x + w / 2, y + h / 2 + 9, 24, fg,
         { align: 'center', font: 'bold', literal: true });
       target(cv, x, y, w, h, run, key);
@@ -459,9 +475,9 @@ mgu.run({
       });
       if (festive()) {
         /* combo / level / next cut-in, right of the city tabs */
-        var comboText = view.combo + (comm() ? ' Solidarité Nv.' : 'コンボ Lv.')
+        var comboText = view.combo + T(' Solidarité Nv.', ' Единство ур.', 'コンボ Lv.')
           + view.level;
-        drawLabel(cv, comboText, 26, 680, 132,
+        drawLabel(cv, comboText, 26, comm() ? 625 : 680, 132,
           comm() ? '#ffd76a' : '#ffee00', null);
         if (view.fares) {
           /* Whichever comes first: a 500-yen slot spin, or the
@@ -471,8 +487,10 @@ mgu.run({
           var mark = timingNext ? view.nextTimingMark : view.nextSlotMark;
           var rest = mark - view.fares.tokyo;
           drawLabel(cv, comm()
-            ? (timingNext ? 'Ordre ' : 'Loterie ')
-              + logic.fmtYen(mark) + ' \u00a5 \u00b7 reste '
+            ? (timingNext ? T('Ordre ', 'Приказ ', '')
+                : T('Loterie ', 'Лотерея ', ''))
+              + logic.fmtYen(mark) + ' \u00a5 \u00b7 '
+              + T('reste ', 'осталось ', '')
               + logic.fmtYen(rest) + ' \u00a5'
             : (timingNext ? '次タイミング' : '次スロット')
               + logic.fmtYen(mark) + '円 残り' + logic.fmtYen(rest) + '円',
@@ -601,7 +619,7 @@ mgu.run({
           { align: 'right', font: 'bold', literal: true });
         drawLabel(cv, m.text, 44, px + pw / 2 + 110, py + 50, '#ffee00', bandBg);
       } else {
-        drawLabel(cv, m ? m.text : comm() ? 'Loterie de distribution !!' : 'スロット!!', 44, px + pw / 2, py + 50,
+        drawLabel(cv, m ? m.text : T('Loterie de distribution !!', 'Лотерея выдачи !!', 'スロット!!'), 44, px + pw / 2, py + 50,
           '#ffee00', bandBg);
       }
       if (view && view.fares) {
@@ -650,25 +668,25 @@ mgu.run({
       var labelY = py + ph - 48;
       var cm = comm();
       if (banner === 'hyper' || hyperSpinning) {
-        drawLabel(cv, cm ? 'Distribution spéciale !!' : 'ハイパーチャンス!!', 60, px + pw / 2, labelY,
+        drawLabel(cv, T('Distribution spéciale !!', 'Особая выдача !!', 'ハイパーチャンス!!'), 60, px + pw / 2, labelY,
           Math.floor(age / 140) % 2 ? '#ffee00' : '#ffffff', bandBg);
       } else if (banner === 'revival') {
-        drawLabel(cv, cm ? 'Nouvelle demande !!' : '復活チャンス!!', 60, px + pw / 2, labelY,
+        drawLabel(cv, T('Nouvelle demande !!', 'Новая заявка !!', '復活チャンス!!'), 60, px + pw / 2, labelY,
           Math.floor(age / 140) % 2 ? '#ffee00' : '#ffffff', bandBg);
       } else if (reach) {
-        drawLabel(cv, cm ? "Plus qu'un !!" : 'リーチ!!', 60, px + pw / 2, labelY,
+        drawLabel(cv, T("Plus qu'un !!", 'Ещё один !!', 'リーチ!!'), 60, px + pw / 2, labelY,
           Math.floor(age / 180) % 2 ? '#ffee00' : '#ffffff', bandBg);
       } else if (age < revealAt) {
         drawLabel(cv, inRevival
-          ? (cm ? 'Nouvelle demande !!' : '復活チャンス!!')
-          : (cm ? 'Loterie de distribution !!' : 'スロット!!'),
+          ? (T('Nouvelle demande !!', 'Новая заявка !!', '復活チャンス!!'))
+          : T('Loterie de distribution !!', 'Лотерея выдачи !!', 'スロット!!'),
           48, px + pw / 2, labelY, '#ffee00', bandBg);
       } else if (finalWin) {
-        drawLabel(cv, (cm ? 'Distribution accordée !! -' : '大当たり!! -')
+        drawLabel(cv, (T('Distribution accordée !! -', 'Выдача одобрена !! -', '大当たり!! -'))
           + logic.fmtYen(discount) + (cm ? ' \u00a5' : '円'),
           56, px + pw / 2, labelY, '#ffd700', bandBg);
       } else {
-        drawLabel(cv, cm ? 'Pas de distribution…' : '残念…', 48, px + pw / 2, labelY, '#ffffff', bandBg);
+        drawLabel(cv, T('Pas de distribution…', 'Нет выдачи…', '残念…'), 48, px + pw / 2, labelY, '#ffffff', bandBg);
       }
     }
 
@@ -697,7 +715,7 @@ mgu.run({
       target(cv, px, py, pw, ph, function () {}, 'timing-overlay');
       drawLabel(cv, logic.fmtYen(run.at) + (cm ? ' \u00a5' : '円'), 52, px + 170, py + 50,
         '#ffffff', bg);
-      drawLabel(cv, cm ? "Événement d'ordre" : 'タイミングイベント', 44, px + pw / 2, py + 50,
+      drawLabel(cv, T("Événement d'ordre", 'Событие приказа', 'タイミングイベント'), 44, px + pw / 2, py + 50,
         '#ffee00', bg);
       if (view && view.fares) {
         drawLabel(cv, logic.fmtYen(view.fares.tokyo) + (comm() ? ' \u00a5' : '円'), 40,
@@ -705,30 +723,37 @@ mgu.run({
       }
       var cy = py + 220;
       if (phase === 'revival') {
-        drawLabel(cv, cm ? 'Mission échouée…' : '残念…', 44, px + pw / 2, cy - 88,
+        drawLabel(cv, T('Mission échouée…', 'Задание провалено…', '残念…'), 44, px + pw / 2, cy - 88,
           '#ffffff', bg);
-        drawLabel(cv, cm ? 'Nouvelle demande !!' : '復活チャンス!!', 84, px + pw / 2, cy,
+        drawLabel(cv, T('Nouvelle demande !!', 'Новая заявка !!', '復活チャンス!!'), 84, px + pw / 2, cy,
           Math.floor(nowMs / 140) % 2 ? '#ffee00' : '#ffffff', bg);
-        drawLabel(cv, cm ? 'Encore une fois, camarade !!' : 'もう1回!!', 44, px + pw / 2, cy + 84,
+        drawLabel(cv, T('Encore une fois, camarade !!', 'Ещё раз, товарищ !!', 'もう1回!!'), 44, px + pw / 2, cy + 84,
           '#ffffff', bg);
       } else if (phase === 'success') {
-        drawLabel(cv, (cm ? 'Mission accomplie !! -' : '成功!! -')
+        drawLabel(cv, (T('Mission accomplie !! -', 'Задание выполнено !! -', '成功!! -'))
           + logic.fmtYen(timingMod.REWARD_YEN) + (cm ? ' \u00a5' : '円'),
           84, px + pw / 2, cy, '#ffd700', bg);
       } else if (phase === 'missed') {
-        drawLabel(cv, cm ? 'Mission échouée…' : '残念…', 72, px + pw / 2, cy, '#ffffff', bg);
+        drawLabel(cv, T('Mission échouée…', 'Задание провалено…', '残念…'), 72, px + pw / 2, cy, '#ffffff', bg);
       } else {
         /* The command, big and blinking, with its arrow / ring. */
         var cmd = run.current.command;
         var blink = Math.floor(nowMs / 220) % 2;
-        var cmdLabel = cm ? {
+        var cmdLabel = cm ? (fr() ? {
           press: 'Appuie, camarade !!',
           right: 'À droite, camarade !!',
           left: 'À gauche, camarade !!',
           tiltUp: 'Pousse en haut, camarade !!',
           tiltDown: 'Pousse en bas, camarade !!',
           tiltRight: 'Pousse à droite, camarade !!'
-        }[cmd] : run.current.label;
+        } : {
+          press: 'Жми, товарищ !!',
+          right: 'Вправо, товарищ !!',
+          left: 'Влево, товарищ !!',
+          tiltUp: 'Толкай вверх, товарищ !!',
+          tiltDown: 'Толкай вниз, товарищ !!',
+          tiltRight: 'Толкай вправо, товарищ !!'
+        })[cmd] : run.current.label;
         drawLabel(cv, cmdLabel,
           cm ? (cmdLabel.length > 22 ? 60 : 76) : 104,
           px + pw / 2, cy - 30,
@@ -760,7 +785,7 @@ mgu.run({
             [ax + dir * 30, ay + 58], [ax + dir * 30, ay + 26],
             [ax - dir * 90, ay + 26]], (cm ? '#ffd76a' : '#00cfff'));
         }
-        drawLabel(cv, cm ? 'Manette' : 'コントローラー', 32, px + pw / 2, py + ph - 96,
+        drawLabel(cv, T('Manette', 'Пульт', 'コントローラー'), 32, px + pw / 2, py + ph - 96,
           COL.dim, bg);
         /* Shrinking time gauge: green to red as it runs out. */
         var frac = run.remaining(nowMs);
@@ -786,18 +811,18 @@ mgu.run({
         cm ? '#2b0507' : dp ? '#12002b' : '#0d2c52');
       cv.strokeRoundRect(x, y, w, h, 10, dp || cm ? 6 : 3,
         cm ? '#d4af37' : dp ? hueColor(nowMs / 10, 0.6) : COL.creamEdge);
-      drawLabel(cv, cm ? 'Détail de distribution' : '精算リザルト', 44, x + w / 2, y + 42,
+      drawLabel(cv, T('Détail de distribution', 'Детали выдачи', '精算リザルト'), 44, x + w / 2, y + 42,
         dp || cm ? '#ffd700' : COL.white, null);
       var rows = cm ? [
-        ['Distance', (r.distanceMeters / 1000).toFixed(2) + ' km'],
-        ['Durée', logic.fmtClock(r.elapsedSeconds)],
-        ['Tarif égalitaire', logic.fmtYen(r.fareBeforeSlotYen) + ' \u00a5'],
-        ['Prise', r.geisha ? '+' + logic.fmtYen(r.pickupYen) + ' \u00a5' : '-'],
-        ['Demande', r.yoyaku ? '+' + logic.fmtYen(r.pickupYen) + ' \u00a5' : '-'],
-        ['Réduction', r.shogai ? '-10%' : '-'],
-        ['Loterie', r.slotWins + ' x  -'
+        [T('Distance', 'Расстояние', ''), (r.distanceMeters / 1000).toFixed(2) + ' km'],
+        [T('Durée', 'Время', ''), logic.fmtClock(r.elapsedSeconds)],
+        [T('Tarif égalitaire', 'Равный тариф', ''), logic.fmtYen(r.fareBeforeSlotYen) + ' \u00a5'],
+        [T('Prise', 'Подача', ''), r.geisha ? '+' + logic.fmtYen(r.pickupYen) + ' \u00a5' : '-'],
+        [T('Demande', 'Заявка', ''), r.yoyaku ? '+' + logic.fmtYen(r.pickupYen) + ' \u00a5' : '-'],
+        [T('Réduction', 'Скидка', ''), r.shogai ? '-10%' : '-'],
+        [T('Loterie', 'Лотерея', ''), r.slotWins + ' x  -'
           + logic.fmtYen(r.slotDiscountYen) + ' \u00a5'],
-        ['Ordres', r.timingWins + ' x  -'
+        [T('Ordres', 'Приказы', ''), r.timingWins + ' x  -'
           + logic.fmtYen(r.timingDiscountYen) + ' \u00a5']
       ] : [
         ['走行距離', (r.distanceMeters / 1000).toFixed(2) + ' km'],
@@ -817,7 +842,7 @@ mgu.run({
         drawLabel(cv, row[0], 30, rx + 90, ry, COL.dim, null);
         drawLabel(cv, row[1], 32, rx + 330, ry, COL.white, null);
       });
-      drawLabel(cv, cm ? 'Total à distribuer' : '最終支払額', 40, x + 240, y + h - 44,
+      drawLabel(cv, T('Total à distribuer', 'Итого к выдаче', '最終支払額'), 40, x + 240, y + h - 44,
         dp || cm ? '#ffd700' : COL.cream, null);
       cv.text(logic.fmtYen(r.finalYen), x + 760, y + h - 22, 84,
         dp || cm ? '#ffee00' : COL.white,
@@ -837,12 +862,21 @@ mgu.run({
       var cm = comm();
       cv.clear('#050506');
       if (cm) {
-        /* Communist face: deep red with gold trim and a plain
-         * gold star motif (generic styling, no emblems). */
+        /* Soviet face: deep red with gold trim and a plain gold
+         * star motif (generic styling, no emblems). The Commune
+         * face keeps the red but swaps the gold frame for a thin
+         * tricolore band along the top, Paris Commune style. */
         cv.roundRect(8, 8, W - 16, H - 16, 18, '#4a0d10');
-        cv.strokeRoundRect(8, 8, W - 16, H - 16, 18, 5, '#d4af37');
+        cv.strokeRoundRect(8, 8, W - 16, H - 16, 18, 5,
+          fr() ? '#e8e2d4' : '#d4af37');
         cv.roundRect(28, 28, 1124, 464, 10, '#2b0507');
         cv.strokeRoundRect(28, 28, 1124, 464, 10, 3, '#8f0f14');
+        if (fr()) {
+          var tw = (W - 56) / 3;
+          cv.fillRect(28, 14, tw, 8, '#0055a4');
+          cv.fillRect(28 + tw, 14, tw, 8, '#f5f0e6');
+          cv.fillRect(28 + tw * 2, 14, tw, 8, '#ef4135');
+        }
         var star = [];
         for (var si = 0; si < 10; si++) {
           var sr = si % 2 ? 13 : 32;
@@ -883,10 +917,10 @@ mgu.run({
        * The time gauge greys out while the highway switch stops
        * it charging, and dims while driving too fast to fill. */
       var gaugeRows = [
-        { label: cm ? 'Distance' : '距離', frac: view.distanceProgress, active: true,
+        { label: T('Distance', 'Путь', '距離'), frac: view.distanceProgress, active: true,
           note: Math.round(view.distanceRemainingMeters) + 'm' },
-        { label: view.highway ? (cm ? 'Autoroute' : '高速中')
-            : (cm ? 'Temps' : '時間'),
+        { label: view.highway ? T('Autoroute', 'Трасса', '高速中')
+            : T('Temps', 'Время', '時間'),
           frac: view.timeProgress,
           active: !view.highway && view.timeAccumulating,
           stopped: view.highway,
@@ -931,8 +965,9 @@ mgu.run({
       if (cm) cv.strokeRoundRect(846, 44, 286, 56, 6, 3, '#d4af37');
       if (city === 'tokyo') {
         var st = cm
-          ? (view.mode === 'kuusha' ? 'En attente'
-            : view.mode === 'jissha' ? 'En course' : 'Distribution')
+          ? (view.mode === 'kuusha' ? T('En attente', 'Ожидание', '')
+            : view.mode === 'jissha' ? T('En course', 'В пути', '')
+            : T('Distribution', 'Выдача', ''))
           : view.mode === 'kuusha' ? '空車' : view.mode === 'jissha' ? '実車' : '支払';
         drawLabel(cv, st, 46, 989, 72, COL.white, statusBg);
       } else {
@@ -966,7 +1001,7 @@ mgu.run({
       else unitLatin = city === 'paris' ? '€' : '$';
 
       if (city === 'tokyo') {
-        drawLabel(cv, cm ? 'Tarif égalitaire' : '運賃',
+        drawLabel(cv, T('Tarif égalitaire', 'Равный тариф', '運賃'),
           cm ? 30 : 36, cm ? 215 : 130, 252,
           cm ? '#ffd76a' : '#cfe6ff', '#123863');
       }
@@ -992,11 +1027,11 @@ mgu.run({
 
       var discountParts = [];
       if (view.slotDiscountYen > 0) {
-        discountParts.push((cm ? 'Réduction loterie -' : 'スロット割引 -')
+        discountParts.push((T('Réduction loterie -', 'Скидка лотереи -', 'スロット割引 -'))
           + logic.fmtYen(view.slotDiscountYen) + (cm ? ' \u00a5' : '円'));
       }
       if (view.timingDiscountYen > 0) {
-        discountParts.push((cm ? 'Réduction ordre -' : 'タイミング割引 -')
+        discountParts.push((T('Réduction ordre -', 'Скидка приказа -', 'タイミング割引 -'))
           + logic.fmtYen(view.timingDiscountYen) + (cm ? ' \u00a5' : '円'));
       }
       if (discountParts.length) {
@@ -1034,12 +1069,12 @@ mgu.run({
       var bottoms;
       if (city === 'tokyo') {
         bottoms = cm ? [
-          { jp: 'Nuit', lit: view.night },
-          { jp: 'Plan', lit: view.highway },
-          { jp: 'Égalité', lit: view.toggles.shogai },
-          { jp: 'Demande', lit: view.toggles.yoyaku },
-          { jp: 'Étape', lit: view.toggles.keiyuchi > 0 },
-          { jp: 'Prise', lit: view.toggles.geisha }
+          { jp: T('Nuit', 'Ночь', ''), lit: view.night },
+          { jp: T('Plan', 'План', ''), lit: view.highway },
+          { jp: T('Égalité', 'Равенство', ''), lit: view.toggles.shogai },
+          { jp: T('Demande', 'Заявка', ''), lit: view.toggles.yoyaku },
+          { jp: T('Étape', 'Пункт', ''), lit: view.toggles.keiyuchi > 0 },
+          { jp: T('Prise', 'Подача', ''), lit: view.toggles.geisha }
         ] : [
           { jp: '早朝', lit: view.night },
           { jp: '高割', lit: view.highway },
@@ -1085,7 +1120,8 @@ mgu.run({
         paris: ['LIBRE', 'EN COURSE', 'A PAYER', 'AUTOROUTE'],
         nyc: ['VACANT', 'HIRED', 'PAY', 'HIGHWAY']
       }[city];
-      var sideJp = cm ? ['En attente', 'En course', 'Distribution', 'Autoroute']
+      var sideJp = cm ? [T('En attente', 'Ожидание', ''), T('En course', 'В пути', ''),
+          T('Distribution', 'Выдача', ''), T('Autoroute', 'Трасса', '')]
         : ['空車', '実車', '支払', '高速'];
       var sideBg = cm ? ['#5c060a', '#a81218', '#7a5200', '#4a0d10']
         : dp ? ['#ff004c', '#00b33c', '#ff8a00', '#0057ff'] : [

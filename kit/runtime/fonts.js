@@ -31,8 +31,11 @@ function get(name, size, text) {
     // Local change (bmw-apps): an explicit 'japanese' request stays on
     // the Japanese label atlas (fonts/japanese.json) instead of being
     // redirected to the Chinese 'cjk' atlas, which lacks the kanji.
+    // The same atlas also carries French accents and Cyrillic (the
+    // Taxi Meter Soviet/Commune faces), and no 'cyrillic' atlas is
+    // bundled, so Cyrillic text stays on it too.
     else if (name !== 'japanese' && text && /[\u3000-\u9fff\uff00-\uffef]/.test(text)) name = 'cjk';
-    else if (text && /[\u0400-\u04ff]/.test(text)) name = 'cyrillic';
+    else if (name !== 'japanese' && text && /[\u0400-\u04ff]/.test(text)) name = 'cyrillic';
     const fam = family(name) || family('label');
     if (!fam) return null;
     let best = null;

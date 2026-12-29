@@ -24,10 +24,19 @@ var MILESTONES = [
   { at: 10000, text: '万超え', latin: ' LEGEND!!', bg: '#b8860b', bg2: '#ffee00', slot: 5 }
 ];
 
-/* Communist mode cut-ins: same marks and mechanics as dopamine,
- * deep-red / gold bands and plan-flavoured French words. Generic red and
- * gold styling only - no real party or state emblems. */
-var MILESTONES_COMMUNIST = [
+/* Soviet / Commune cut-ins: same marks and mechanics as dopamine,
+ * deep-red / gold bands and plan-flavoured words, Russian for the
+ * Soviet face and French for the Commune face. Generic red and
+ * gold styling only - no real party or state emblems. The old
+ * single 'communist' style value maps to Soviet. */
+var MILESTONES_SOVIET = [
+  { at: 1000, text: 'План начался !!', latin: '', bg: '#8f0f14', bg2: '#d4af37', slot: 1 },
+  { at: 2500, text: 'Пятилетка идёт !!', latin: '', bg: '#a81218', bg2: '#ffd76a', slot: 1 },
+  { at: 5000, text: 'Цель достигнута !!', latin: '', bg: '#7a0a10', bg2: '#d4af37', slot: 5 },
+  { at: 7500, text: 'Предел преодолён !!', latin: '', bg: '#5c060a', bg2: '#e05548', slot: 1 },
+  { at: 10000, text: 'Большой скачок !!', latin: '', bg: '#8f0f14', bg2: '#ffee00', slot: 5 }
+];
+var MILESTONES_COMMUNE = [
   { at: 1000, text: 'Le plan commence !!', latin: '', bg: '#8f0f14', bg2: '#d4af37', slot: 1 },
   { at: 2500, text: 'Plan quinquennal !!', latin: '', bg: '#a81218', bg2: '#ffd76a', slot: 1 },
   { at: 5000, text: 'Objectif atteint !!', latin: '', bg: '#7a0a10', bg2: '#d4af37', slot: 5 },
@@ -35,10 +44,11 @@ var MILESTONES_COMMUNIST = [
   { at: 10000, text: 'Grand Bond en avant !!', latin: '', bg: '#8f0f14', bg2: '#ffee00', slot: 5 }
 ];
 
-/* The cut-in shown for a mark in a meter style ('dopa' default,
- * 'communist' for the red face); null off-milestone. */
+/* The cut-in shown for a mark in a meter style; null off-mark. */
 function milestoneFor(style, at) {
-  var list = style === 'communist' ? MILESTONES_COMMUNIST : MILESTONES;
+  var list = style === 'commune' ? MILESTONES_COMMUNE
+    : style === 'soviet' || style === 'communist' ? MILESTONES_SOVIET
+    : MILESTONES;
   for (var i = 0; i < list.length; i++) {
     if (list[i].at === at) return list[i];
   }
@@ -82,13 +92,15 @@ function demoSpeed(elapsedSeconds) {
 }
 
 /* The top-left lamp: 賃走 on the Yazaki face, 珍走 in dopamine
- * mode (a pun the owner asked for), Camarade in communist
- * mode (the whole communist face is labelled in French).
+ * mode (a pun the owner asked for), Товарищ on the Soviet face
+ * (labelled in Russian) and Camarade on the Commune face
+ * (labelled in French).
  * Accepts the style name, or the old boolean (true = dopamine).
  * Tokyo only; other cities show their tarif/rate text instead. */
 function modeLampLabel(city, style) {
   if (city !== 'tokyo') return null;
-  if (style === 'communist') return 'Camarade';
+  if (style === 'commune') return 'Camarade';
+  if (style === 'soviet' || style === 'communist') return 'Товарищ';
   return style === 'dopa' || style === true ? '珍走' : '賃走';
 }
 
@@ -607,7 +619,8 @@ function createTrip(opts) {
 module.exports = {
   CITIES: CITIES,
   MILESTONES: MILESTONES,
-  MILESTONES_COMMUNIST: MILESTONES_COMMUNIST,
+  MILESTONES_SOVIET: MILESTONES_SOVIET,
+  MILESTONES_COMMUNE: MILESTONES_COMMUNE,
   milestoneFor: milestoneFor,
   SLOT_STEP_YEN: SLOT_STEP_YEN,
   REVIVAL_STEP_YEN: REVIVAL_STEP_YEN,

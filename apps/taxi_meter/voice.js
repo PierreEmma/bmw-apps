@@ -30,7 +30,7 @@ var LINES = {
     { key: 'voice_pay3', weight: 1 },    // French
     { key: 'voice_pay4', weight: 1 }
   ],
-  /* Communist mode lines, same mechanism, plan-flavoured. */
+  /* Commune face lines (French), same mechanism. */
   startComm: [
     { key: 'voice_startcomm1', weight: 1 },
     { key: 'voice_startcomm2', weight: 1 },
@@ -41,6 +41,8 @@ var LINES = {
     { key: 'voice_paycomm1', weight: 1 },
     { key: 'voice_paycomm2', weight: 1 }
   ]
+  /* No Soviet face lines: the TTS CLI does not speak Russian,
+   * so that face gets the anthem fanfare alone. */
 };
 
 function pick(kind, random) {

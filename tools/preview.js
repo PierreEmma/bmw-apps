@@ -21,9 +21,11 @@
  *     preview/taxi-timing-tilt.png        timing event, tilt command
  *     preview/taxi-result.png             settlement result (dopamine)
  *     preview/taxi-result-yazaki.png      settlement result (Yazaki)
- *     preview/taxi-communist.png          communist style
- *     preview/taxi-communist-slot.png     communist ration lottery
- *     preview/taxi-communist-result.png   ration statement
+ *     preview/taxi-soviet.png             Soviet style (Russian)
+ *     preview/taxi-soviet-slot.png        Soviet ration lottery
+ *     preview/taxi-commune.png            Commune style (French)
+ *     preview/taxi-commune-slot.png       Commune ration lottery
+ *     preview/taxi-commune-result.png     distribution statement
  * The two gauges (distance / low-speed time) show on every frame.
  */
 var Module = require('module'), path = require('path'), fs = require('fs');
@@ -197,12 +199,17 @@ runScenario('dopa', cs, [
 runScenario('yazaki', 1170, [
   { file: 'taxi-result-yazaki.png', payClick: true, advanceMs: 100 }
 ]);
-/* Communist style: red/gold face, the 2,500-yen cut-in band with
- * its ration lottery (timing event off so the slot spins there),
- * and the ration statement at settlement. */
-runScenario('communist', 1170, [{ file: 'taxi-communist.png' }]);
-runScenario('communist', cs, [
-  { file: 'taxi-communist-slot.png', advanceMs: 600 },
-  { file: 'taxi-communist-result.png', payClick: true, advanceMs: 100 }
+/* Soviet style (Russian labels) and Commune style (French
+ * labels, tricolore band): red faces, the 2,500-yen cut-in band
+ * with its ration lottery (timing event off so the slot spins
+ * there), and the settlement statement. */
+runScenario('soviet', 1170, [{ file: 'taxi-soviet.png' }]);
+runScenario('soviet', cs, [
+  { file: 'taxi-soviet-slot.png', advanceMs: 600 }
+], lose.concat(lose, lose, [0.1]), { timingEvent: false });
+runScenario('commune', 1170, [{ file: 'taxi-commune.png' }]);
+runScenario('commune', cs, [
+  { file: 'taxi-commune-slot.png', advanceMs: 600 },
+  { file: 'taxi-commune-result.png', payClick: true, advanceMs: 100 }
 ], lose.concat(lose, lose, [0.1]), { timingEvent: false });
 Date.now = realNow;

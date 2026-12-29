@@ -61,6 +61,8 @@ LINES = [
     ("voice_startcomm4", "fr", "La loterie de distribution est prête. C'est parti, camarade !"),
     ("voice_paycomm1", "fr", "Distribution terminée. Merci, camarade !"),
     ("voice_paycomm2", "fr", "Le plan est accompli. À bientôt, camarade !"),
+    # No Soviet face lines: the TTS CLI does not speak Russian,
+    # so that face gets the anthem fanfare alone.
 ]
 
 LEVELS = [("soft", 0.16), ("on", 0.45)]  # peak, like make_sounds.py
@@ -102,6 +104,28 @@ ANTHEM_PHRASE = [
 ]
 # Timpani arrivals: (start beat, MIDI pitch, velocity)
 ANTHEM_TIMPANI = [(0.0, 55, 100), (5.0, 52, 108), (13.0, 55, 120)]
+# Soviet face fanfare: opening phrase of the Soviet anthem melody
+# (Alexander Alexandrov, died 1946 - melody out of copyright; no
+# lyrics). C major, 80 BPM: short pickup G, long held C, then
+# G A B E | E A G F G and a long final C, about 9.6 seconds.
+SOVIET_ANTHEM_KEY = "voice_anthem_soviet"
+SOVIET_ANTHEM_TEXT = "(instrumental: Soviet anthem opening phrase, no lyrics)"
+SOVIET_BEAT = 60.0 / 80.0
+SOVIET_PHRASE = [
+    (0.0, 0.5, 67, [60, 64], 36), (0.5, 2.0, 72, [64, 67], 36),
+    (2.5, 0.5, 67, [64, 71], 40), (3.0, 0.5, 69, [64, 71], 40),
+    (3.5, 1.0, 71, [64, 67], 40), (4.5, 1.5, 64, [67, 71], 40),
+    (6.0, 0.5, 64, [65, 69], 41), (6.5, 0.5, 69, [65, 72], 41),
+    (7.0, 0.5, 67, [65, 69], 41), (7.5, 0.5, 65, [69, 72], 41),
+    (8.0, 1.0, 67, [64, 67], 36), (9.0, 2.5, 72, [64, 67], 36),
+]
+SOVIET_TIMPANI = [(0.0, 48, 92), (0.5, 48, 104), (4.5, 52, 96),
+                  (9.0, 48, 116)]
+# which: (beat, phrase, timpani, seconds, total beats)
+ANTHEM_SPECS = {
+    "commune": (ANTHEM_BEAT, ANTHEM_PHRASE, ANTHEM_TIMPANI, 9.3, 16.0),
+    "soviet": (SOVIET_BEAT, SOVIET_PHRASE, SOVIET_TIMPANI, 9.6, 11.5),
+}
 
 JINGLE_KEY = "voice_jingle"
 JINGLE_TEXT = ("Thank you for riding with us. Last year, over "
@@ -306,7 +330,7 @@ def _timpani(buf, start, freq, gain):
         buf[i] += gain * env * (tone + noise)
 
 
-def _anthem_samples_synth():
+def _anthem_samples_synth(which="commune"):
     """Refrain closing phrase, harmonic-synth orchestra, ~9 s.
 
     Same ANTHEM_PHRASE as the sampled render, converted to Hz.
@@ -314,23 +338,23 @@ def _anthem_samples_synth():
     double it an octave down and hold the chord pads, low brass
     plays the roots, and timpani marks the big arrivals.
     """
-    beat = ANTHEM_BEAT
+    beat, phrase_midi, timpani, _secs, total_beats = ANTHEM_SPECS[which]
 
     def hz(midi):
         return 440.0 * 2.0 ** ((midi - 69) / 12.0)
 
     phrase = [(st, ln, hz(mel), [hz(p) for p in pad], hz(bass))
-              for st, ln, mel, pad, bass in ANTHEM_PHRASE]
+              for st, ln, mel, pad, bass in phrase_midi]
     trumpet = [1.0, 0.72, 0.5, 0.34, 0.22, 0.14, 0.09, 0.05]
     horn = [1.0, 0.45, 0.2, 0.09, 0.04]
     low = [1.0, 0.5, 0.24, 0.1]
-    total = (16.0 * beat) + 1.0                    # phrase + hall tail
+    total = (total_beats * beat) + 1.0                    # phrase + hall tail
     buf = [0.0] * int(total * PCM_RATE)
     for start_b, beats, mel, pad, bass in phrase:
         start = start_b * beat
         dur = beats * beat + 0.06                  # slight legato overlap
         # Gentle crescendo across the phrase.
-        swell = 0.82 + 0.3 * (start_b / 16.0)
+        swell = 0.82 + 0.3 * (start_b / total_beats)
         # Trumpets: melody, a detuned partner, quiet octave sheen.
         _orch_note(buf, start, dur, mel, 0.34 * swell, trumpet,
                    attack=0.035)
@@ -350,7 +374,7 @@ def _anthem_samples_synth():
         _orch_note(buf, start, dur, bass * 2, 0.16 * swell, low,
                    attack=0.06, vibrato=0.0015)
     # Timpani on the arrivals: first note, held E, final G.
-    for start_b, key, vel in ANTHEM_TIMPANI:
+    for start_b, key, vel in timpani:
         _timpani(buf, start_b * beat, hz(key), vel / 160.0)
     # Hall reverb: feedback-style decaying taps, longer than the
     # cabin echo fanfare() uses, lowpassed by averaging neighbours
@@ -465,7 +489,7 @@ int main(int argc, char** argv) {
 '''
 
 
-def _anthem_events():
+def _anthem_events(which="commune"):
     """Orchestral arrangement of the phrase as renderer events.
 
     Three trumpets (one the Trumpet 2 variation) carry the melody
@@ -477,8 +501,7 @@ def _anthem_events():
     """
     import random
     rng = random.Random(20261229)
-    beat = ANTHEM_BEAT
-    phrase = ANTHEM_PHRASE
+    beat, phrase, timpani, _secs, total_beats = ANTHEM_SPECS[which]
     events = []
 
     def setup(ch, pan, vol, tune=0.0):
@@ -504,7 +527,7 @@ def _anthem_events():
     setup(8, 0.28, 0.50); setup(9, 0.72, 0.50)
     setup(10, 0.62, 0.55); setup(11, 0.50, 0.90)
     for start_b, beats, mel, pad, bass in phrase:
-        swell = 0.85 + 0.35 * (start_b / 16.0)
+        swell = 0.85 + 0.35 * (start_b / total_beats)
         tvel = 88 * swell
         note(0, 56, start_b, beats, mel, tvel)
         note(1, 128 + 56, start_b, beats, mel, tvel * 0.82, jitter=0.018)
@@ -527,23 +550,23 @@ def _anthem_events():
              jitter=0.032, legato=0.22)
         note(10, 42, start_b, beats, bass + 12, 52 * swell,
              jitter=0.020, legato=0.16)
-    for start_b, key, vel in ANTHEM_TIMPANI:
+    for start_b, key, vel in timpani:
         note(11, 47, start_b, 1.2, key, vel, jitter=0.004, legato=0.4)
     events.sort(key=lambda e: e[0])
     return "".join("%.4f %s\n" % e for e in events)
 
 
-def _anthem_samples_sf2(sf2, tsf_h):
+def _anthem_samples_sf2(sf2, tsf_h, which="commune"):
     """Render the phrase with sampled instruments + hall reverb.
 
-    Returns mono float samples at PCM_RATE, peak 0.9, 9.3 s.
+    Returns mono float samples at PCM_RATE, peak 0.9.
     Needs numpy and a C compiler; raises on any failure so the
     caller can fall back to the harmonic synth.
     """
     import shutil
     import numpy as np
     rate = 44100
-    seconds = 9.3
+    seconds = ANTHEM_SPECS[which][3]
     with tempfile.TemporaryDirectory() as td:
         src = os.path.join(td, "render.c")
         exe = os.path.join(td, "render")
@@ -557,7 +580,7 @@ def _anthem_samples_sf2(sf2, tsf_h):
             raise RuntimeError("no C compiler")
         subprocess.run([cc, "-O2", "-o", exe, src, "-lm"], check=True)
         with open(ev, "w") as fh:
-            fh.write(_anthem_events())
+            fh.write(_anthem_events(which))
         subprocess.run([exe, sf2, ev, raw, str(seconds), str(rate)],
                        check=True)
         dry = np.fromfile(raw, dtype=np.float32).reshape(-1, 2)
@@ -602,8 +625,8 @@ def _anthem_samples_sf2(sf2, tsf_h):
     return [float(x) for x in mono24]
 
 
-def anthem_samples():
-    """Opening phrase, sampled orchestra when the font is present.
+def anthem_samples(which="commune"):
+    """Anthem phrase, sampled orchestra when the font is present.
 
     Set TAXI_ANTHEM_SF2 (GeneralUser-GS.sf2) and TAXI_TSF_H
     (TinySoundFont's tsf.h); otherwise the harmonic-synth version
@@ -613,14 +636,14 @@ def anthem_samples():
     tsf_h = os.environ.get("TAXI_TSF_H", "")
     if sf2 and tsf_h and os.path.exists(sf2) and os.path.exists(tsf_h):
         try:
-            return _anthem_samples_sf2(sf2, tsf_h)
+            return _anthem_samples_sf2(sf2, tsf_h, which)
         except Exception as exc:  # fall back rather than fail the build
             print("anthem: sampled render failed (%s), "
                   "using synth fallback" % exc)
     else:
         print("anthem: TAXI_ANTHEM_SF2/TAXI_TSF_H not set, "
               "using synth fallback")
-    return _anthem_samples_synth()
+    return _anthem_samples_synth(which)
 
 
 def jingle_samples():
@@ -665,7 +688,9 @@ def main():
     entries = [(key, decode_mono(synthesize(key, lang, text)), text)
                for key, lang, text in LINES]
     entries.append((JINGLE_KEY, jingle_samples(), JINGLE_TEXT))
-    entries.append((ANTHEM_KEY, anthem_samples(), ANTHEM_TEXT))
+    entries.append((ANTHEM_KEY, anthem_samples('commune'), ANTHEM_TEXT))
+    entries.append((SOVIET_ANTHEM_KEY, anthem_samples('soviet'),
+                    SOVIET_ANTHEM_TEXT))
     for key, samples, text in entries:
         ms = int(len(samples) / PCM_RATE * 1000)
         for level, peak in LEVELS:

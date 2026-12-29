@@ -63,7 +63,10 @@ CHARS = ('賃走運空車実支払高速早朝割障予約経由地迎円東京�
          # label path (advance widths are proportional, so French
          # words do not render monospace-wide)
          'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
-         'àâçéèêîôùûÀÂÇÉÈÊÎÔÙÛ¥·\'')
+         'àâçéèêîôùûÀÂÇÉÈÊÎÔÙÛ¥·\''
+         # Soviet face labels are Russian: Cyrillic alphabet
+         'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ'
+         'абвгдеёжзийклмнопрстуфхцчшщъыьэюя')
 SIZES = (24, 26, 32, 36, 46, 52, 64)
 ATLAS_W = 1024
 

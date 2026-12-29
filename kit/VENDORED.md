@@ -29,7 +29,10 @@ Local changes on top of the vendored tree (re-apply after updating):
   do not reach the Store renderer (native dialect refuses image
   uploads), so the labels are glyph-atlas text.
 - `kit/runtime/fonts.js` — an explicit `font: 'japanese'` request
-  is not redirected to the `cjk` family.
+  is not redirected to the `cjk` or `cyrillic` family; the
+  japanese atlas also carries French accents and Cyrillic for
+  the Taxi Meter Soviet/Commune faces, and no `cyrillic` atlas
+  is bundled.
 
 To update: re-copy the same paths from a newer upstream commit,
 update the commit hash above, re-apply the local changes, re-run

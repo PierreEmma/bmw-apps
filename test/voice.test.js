@@ -70,5 +70,13 @@ assert.ok(clips.clips.voice_anthem_on.ms > 8000 &&
   'anthem about nine seconds: ' + clips.clips.voice_anthem_on.ms);
 assert.ok(!/masa|梨々花/i.test(clips.texts.voice_anthem),
   'no forbidden name in anthem text');
+/* Soviet anthem clip: both loudnesses + mix PCM, about 9.6 s. */
+assert.ok(clips.clips.voice_anthem_soviet_soft, 'soviet anthem soft');
+assert.ok(clips.clips.voice_anthem_soviet_on, 'soviet anthem on');
+assert.ok(clips.pcm.voice_anthem_soviet, 'soviet anthem pcm');
+assert.ok(clips.clips.voice_anthem_soviet_on.ms > 8000 &&
+  clips.clips.voice_anthem_soviet_on.ms < 10500,
+  'soviet anthem about nine seconds: ' +
+  clips.clips.voice_anthem_soviet_on.ms);
 
 console.log('all voice tests passed');

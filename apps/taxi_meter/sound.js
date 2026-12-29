@@ -118,11 +118,14 @@ function clipForJingle(level) {
   if (level !== 'soft' && level !== 'on') return null;
   return 'voice_jingle_' + level;
 }
-/* Communist-mode hired fanfare: solemn brass anthem phrase
- * (voice_anthem clip, synthesized in tools/make_voices.py). */
-function clipForAnthem(level) {
+/* Soviet / Commune hired fanfare: the Soviet anthem opening
+ * phrase for the Soviet face, the closing phrase of
+ * L'Internationale's refrain for the Commune face (voice_anthem
+ * clips, rendered in tools/make_voices.py). */
+function clipForAnthem(level, style) {
   if (level !== 'soft' && level !== 'on') return null;
-  return 'voice_anthem_' + level;
+  return (style === 'soviet' || style === 'communist'
+    ? 'voice_anthem_soviet_' : 'voice_anthem_') + level;
 }
 /* Random voice line for hired/pay (voice.js owns the weights). */
 var voiceMod = require('./voice');
@@ -384,8 +387,8 @@ function createSound(signals, log, opts) {
     },
     /* Anthem fanfare: queued like a cut-in, never dropped; the
      * hired voice line queues behind it. */
-    anthem: function (level) {
-      var key = clipForAnthem(level);
+    anthem: function (level, style) {
+      var key = clipForAnthem(level, style);
       if (key) start(key, true, true);
     },
     /* Voice line: queued like a cut-in so it lands after the
