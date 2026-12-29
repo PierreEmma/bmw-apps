@@ -175,7 +175,7 @@ var sev2 = st.poll(stEnd).filter(function (e) { return e.type === 'milestone'; }
 assert.strictEqual(sev2.length, 1);
 assert.strictEqual(sev2[0].milestone.at, 2500);
 assert.strictEqual(sev2[0].slot.win, true);
-assert.ok(sev2[0].slot.discountYen >= 250);
+assert.ok(sev2[0].slot.discountYen >= 0, 'win banks what the 20% cap leaves');
 assert.ok(sev2[0].slot.totalDiscountYen
   > 100 + sev2[0].slot.discountYen,
   'winnings accumulate (1500/2000 marks spun too)');
@@ -278,7 +278,7 @@ assert.strictEqual(rlEvs[0].slot.revival.win, false);
 assert.strictEqual(rlEvs[0].slot.finalWin, false);
 assert.strictEqual(rl.view(rlEnd).slotDiscountYen, 0);
 
-/* Discount cap: always winning cannot bank past 30% of the fare. */
+/* Discount cap: always winning cannot bank past 20% of the fare. */
 var ct = logic.createTrip({ random: function () { return 0.1; } });
 ct.setSlotEnabled(true);
 ct.press('jissha', noon);
@@ -287,9 +287,9 @@ var ctEnd = drive(ct, noon, [[40, 1800]]); // 20 km
 ct.poll(ctEnd);
 var cv2 = ct.view(ctEnd);
 var beforeSlot = cv2.fares.tokyo + cv2.slotDiscountYen;
-assert.ok(cv2.slotDiscountYen <= Math.floor(beforeSlot * 0.30 / 10) * 10,
-  'capped at 30%: ' + cv2.slotDiscountYen + ' of ' + beforeSlot);
-assert.ok(cv2.slotDiscountYen > beforeSlot * 0.2,
+assert.ok(cv2.slotDiscountYen <= Math.floor(beforeSlot * 0.20 / 10) * 10,
+  'capped at 20%: ' + cv2.slotDiscountYen + ' of ' + beforeSlot);
+assert.ok(cv2.slotDiscountYen > beforeSlot * 0.15,
   'but wins still bank a lot: ' + cv2.slotDiscountYen);
 assert.ok(cv2.slotWins >= 10, 'many wins: ' + cv2.slotWins);
 
