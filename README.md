@@ -10,7 +10,7 @@ BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https:/
 
 | アプリ | 説明 | バージョン |
 |---|---|---|
-| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・NYCの3都市運賃、矢崎風／ドパガキの2画面 | 0.4.1 |
+| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・NYCの3都市運賃、矢崎風／ドパガキの2画面 | 0.4.2 |
 | **CarTV 日本語版**（`av_cartv`） | CarTVに日本語字形を追加し、Jellyfin等の日本語タイトルを表示 | 0.3.5 |
 | **RideTube 日本語版**（`jap_ridetube`） | RideTubeに日本語字形を追加し、日本語の動画タイトルを表示 | 0.7.5 |
 
@@ -173,7 +173,7 @@ A personal collection of BMW iDrive 7 / 8 (MGU) apps for the [MGU Store](https:/
 
 | App | What it is | Version |
 |---|---|---|
-| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / NYC fare engines and two faces: a Yazaki TD II-66 replica and a rainbow "dopamine" mode | 0.4.1 |
+| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / NYC fare engines and two faces: a Yazaki TD II-66 replica and a rainbow "dopamine" mode | 0.4.2 |
 | **CarTV — Japanese titles** (`av_cartv`) | CarTV with a Japanese glyph atlas so Japanese Jellyfin titles draw whole | 0.3.5 |
 | **RideTube — Japanese titles** (`jap_ridetube`) | RideTube with the same atlas for Japanese video titles | 0.7.5 |
 
