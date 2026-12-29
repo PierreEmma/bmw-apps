@@ -216,7 +216,10 @@ mgu.run({
         sound.timing('win', soundLevel());
         pollEvents(nowMs);
       } else if (phase === 'revival') {
+        /* The miss itself (wrong input or timeout) gets the lose
+         * sound first; the revival tease queues behind it. */
         ambient.flash(1);
+        sound.timing('lose', soundLevel());
         sound.slot('revival', soundLevel());
       } else if (phase === 'revivalStart') {
         sound.timing('alert', soundLevel());
@@ -666,6 +669,8 @@ mgu.run({
       }
       var cy = py + 220;
       if (phase === 'revival') {
+        drawLabel(cv, '残念…', 44, px + pw / 2, cy - 88,
+          '#ffffff', bg);
         drawLabel(cv, '復活チャンス!!', 84, px + pw / 2, cy,
           Math.floor(nowMs / 140) % 2 ? '#ffee00' : '#ffffff', bg);
         drawLabel(cv, 'もう1回!!', 44, px + pw / 2, cy + 84,
@@ -685,6 +690,22 @@ mgu.run({
         if (cmd === 'press') {
           cv.strokeRoundRect(ax - 46, ay - 46, 92, 92, 46, 10, '#00cfff');
           cv.roundRect(ax - 16, ay - 16, 32, 32, 16, '#00cfff');
+        } else if (timingMod.TILT_COMMAND[cmd]) {
+          /* Tilt: the knob ring with an arrow out of it the way
+           * to push it (up / down / right; never left, that is
+           * the kit's BACK). */
+          var td = timingMod.TILT_COMMAND[cmd];
+          cv.strokeRoundRect(ax - 120, ay - 40, 80, 80, 40, 8, '#00cfff');
+          cv.roundRect(ax - 96, ay - 16, 32, 32, 16, '#00cfff');
+          var arrow = [[-16, -14], [16, -14], [16, -44], [44, -44],
+            [0, -84], [-44, -44], [-16, -44]];
+          cv.fill(arrow.map(function (pt) {
+            /* rotate the up arrow to the tilt direction */
+            var x = pt[0], y = pt[1] + 42;
+            if (td === 'S') { x = -x; y = -y; }
+            if (td === 'E') { var t = x; x = -y; y = t; }
+            return [ax + 80 + x, ay + y];
+          }), '#00cfff');
         } else {
           var dir = cmd === 'right' ? 1 : -1;
           cv.fill([[ax - dir * 90, ay - 26], [ax + dir * 30, ay - 26],

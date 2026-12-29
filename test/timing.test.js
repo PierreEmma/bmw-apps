@@ -4,13 +4,26 @@ var timing = require('../apps/taxi_meter/timing');
 var logic = require('../apps/taxi_meter/logic');
 var sound = require('../apps/taxi_meter/sound');
 
-/* Command pick: press / right / left by random third. */
+/* Command pick: press / turn right / turn left / tilt up / down /
+ * right by random sixth. No tilt-left: the kit closes the screen
+ * on a west tilt with nothing to its left (BACK). */
+assert.deepStrictEqual(timing.COMMANDS,
+  ['press', 'right', 'left', 'tiltUp', 'tiltDown', 'tiltRight']);
 assert.strictEqual(timing.pickCommand(function () { return 0; }), 'press');
-assert.strictEqual(timing.pickCommand(function () { return 0.5; }), 'right');
-assert.strictEqual(timing.pickCommand(function () { return 0.99; }), 'left');
+assert.strictEqual(timing.pickCommand(function () { return 0.25; }), 'right');
+assert.strictEqual(timing.pickCommand(function () { return 0.4; }), 'left');
+assert.strictEqual(timing.pickCommand(function () { return 0.55; }), 'tiltUp');
+assert.strictEqual(timing.pickCommand(function () { return 0.75; }), 'tiltDown');
+assert.strictEqual(timing.pickCommand(function () { return 0.99; }), 'tiltRight');
 assert.strictEqual(timing.LABELS.press, '押せ!!');
 assert.strictEqual(timing.LABELS.right, '右に回せ!!');
 assert.strictEqual(timing.LABELS.left, '左に回せ!!');
+assert.strictEqual(timing.LABELS.tiltUp, '上に倒せ!!');
+assert.strictEqual(timing.LABELS.tiltDown, '下に倒せ!!');
+assert.strictEqual(timing.LABELS.tiltRight, '右に倒せ!!');
+assert.strictEqual(timing.TILT_COMMAND.tiltUp, 'N');
+assert.strictEqual(timing.TILT_COMMAND.tiltDown, 'S');
+assert.strictEqual(timing.TILT_COMMAND.tiltRight, 'E');
 
 /* FrontCCU decoding: knob counter delta (+ clockwise), push edge,
  * tilt edge, enum names, counter reset, no-controller sentinel. */
@@ -49,21 +62,54 @@ d = timing.decode(null, st(0, 15, 15));
 assert.strictEqual(d.press, false);
 assert.strictEqual(d.clicks, 0);
 
-/* One event: press succeeds, wrong input never fails it. */
+/* One event: press succeeds; a turn or a tilt during a press
+ * command fails it at once. Inputs inside the grace window at
+ * the start (residual momentum) count for nothing either way. */
 var ev = timing.create(2500, 'press', 1000);
-assert.strictEqual(ev.input({ clicks: 5 }, 1500), null);
+assert.strictEqual(ev.input({ clicks: 5 }, 1000 + timing.GRACE_MS - 1),
+  null);
 assert.strictEqual(ev.phase, 'waiting');
 assert.strictEqual(ev.input({ press: true }, 2000), 'success');
 assert.ok(ev.done(2000 + timing.RESULT_MS));
+ev = timing.create(2500, 'press', 1000);
+assert.strictEqual(ev.input({ clicks: 1 }, 1500), 'missed');
+ev = timing.create(2500, 'press', 1000);
+assert.strictEqual(ev.input({ tilt: 'N' }, 1500), 'missed');
 
-/* Turn commands need TURN_CLICKS net clicks the right way. */
+/* Turn commands need TURN_CLICKS clicks the commanded way; one
+ * click the wrong way, a press, or a tilt fails at once. */
 ev = timing.create(5000, 'right', 0);
-assert.strictEqual(ev.input({ clicks: 1 }, 100), null);
-assert.strictEqual(ev.input({ clicks: -1 }, 200), null); // back to 0
-assert.strictEqual(ev.input({ clicks: 2 }, 300), 'success');
+assert.strictEqual(ev.input({ clicks: 1 }, 500), null);
+assert.strictEqual(ev.input({ clicks: 1 }, 600), 'success');
+ev = timing.create(5000, 'right', 0);
+assert.strictEqual(ev.input({ clicks: -1 }, 500), 'missed');
+ev = timing.create(5000, 'right', 0);
+assert.strictEqual(ev.input({ press: true }, 500), 'missed');
+ev = timing.create(5000, 'right', 0);
+assert.strictEqual(ev.input({ tilt: 'E' }, 500), 'missed');
 ev = timing.create(5000, 'left', 0);
-assert.strictEqual(ev.input({ clicks: 3 }, 100), null);
-assert.strictEqual(ev.input({ clicks: -5 }, 200), 'success');
+assert.strictEqual(ev.input({ clicks: -2 }, 500), 'success');
+ev = timing.create(5000, 'left', 0);
+assert.strictEqual(ev.input({ clicks: 1 }, 500), 'missed');
+ev = timing.create(5000, 'left', 0);
+assert.strictEqual(ev.input({ press: true }, 500), 'missed');
+
+/* Tilt commands: the matching tilt succeeds; a turn, a press,
+ * or a tilt another way (west included) fails at once. */
+ev = timing.create(2500, 'tiltUp', 0);
+assert.strictEqual(ev.input({ tilt: 'N' }, 500), 'success');
+ev = timing.create(2500, 'tiltDown', 0);
+assert.strictEqual(ev.input({ tilt: 'S' }, 500), 'success');
+ev = timing.create(2500, 'tiltRight', 0);
+assert.strictEqual(ev.input({ tilt: 'E' }, 500), 'success');
+ev = timing.create(2500, 'tiltUp', 0);
+assert.strictEqual(ev.input({ tilt: 'S' }, 500), 'missed');
+ev = timing.create(2500, 'tiltUp', 0);
+assert.strictEqual(ev.input({ tilt: 'W' }, 500), 'missed');
+ev = timing.create(2500, 'tiltDown', 0);
+assert.strictEqual(ev.input({ clicks: 1 }, 500), 'missed');
+ev = timing.create(2500, 'tiltRight', 0);
+assert.strictEqual(ev.input({ press: true }, 500), 'missed');
 
 /* Timeout misses; late input cannot rescue it. */
 ev = timing.create(2500, 'press', 0);
@@ -75,7 +121,7 @@ assert.strictEqual(ev.input({ press: true }, timing.WINDOW_MS + 1),
   'missed');
 
 /* A run: miss -> revival banner -> fresh command -> success. */
-var seq = [0, 0.5]; // press, then right
+var seq = [0, 0.25]; // press, then right
 var run = timing.createRun(2500, function () {
   return seq.length ? seq.shift() : 0;
 }, 1000);
@@ -104,9 +150,27 @@ assert.strictEqual(run.phase, 'missed');
 assert.ok(run.done(t3 + timing.REVIVAL_WINDOW_MS + 1 + timing.RESULT_MS));
 
 /* First-try success skips the revival entirely. */
-run = timing.createRun(2500, function () { return 0.99; }, 0);
+run = timing.createRun(2500, function () { return 0.4; }, 0);
 assert.strictEqual(run.current.command, 'left');
 assert.strictEqual(run.input({ clicks: -2 }, 900), 'success');
+
+/* A wrong input fails the first try into the revival, and the
+ * same strict rule applies on the revival try: a second wrong
+ * input ends the run missed. */
+var seq2 = [0.25, 0.55]; // right, then tiltUp
+run = timing.createRun(2500, function () {
+  return seq2.length ? seq2.shift() : 0;
+}, 0);
+assert.strictEqual(run.current.command, 'right');
+assert.strictEqual(run.input({ clicks: -1 }, 500), 'revival');
+assert.strictEqual(run.phase, 'revival');
+assert.strictEqual(run.poll(500 + timing.REVIVAL_BANNER_MS),
+  'revivalStart');
+assert.strictEqual(run.current.command, 'tiltUp');
+var t4 = 500 + timing.REVIVAL_BANNER_MS;
+assert.strictEqual(run.input({ tilt: 'E' }, t4 + 500), 'missed');
+assert.strictEqual(run.phase, 'missed');
+assert.ok(run.done(t4 + 500 + timing.RESULT_MS));
 
 /* Sound clip selection respects the level setting. */
 assert.strictEqual(sound.clipForTiming('alert', 'on'), 'timingalert_on');

@@ -51,7 +51,9 @@ CHARS = ('賃走運空車実支払高速早朝割障予約経由地迎円東京�
          # hyper chance banner
          'ハイパー'
          # timing event: commands, success, next-event strip
-         '押せ右左に成功タイミングイベントコントローラもう')
+         '押せ右左に成功タイミングイベントコントローラもう'
+         # timing event tilt commands
+         '上下倒')
 SIZES = (24, 26, 32, 36, 46, 52, 64)
 ATLAS_W = 1024
 

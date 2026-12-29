@@ -2,8 +2,9 @@
 /*
  * Timing event at every 2,500 yen mark (dopamine mode), taking
  * the slot spin's place there: the screen shouts one controller
- * command - press the knob, turn it right, turn it left - and
- * doing it inside the window banks a small discount (logic.js
+ * command - press the knob, turn it right or left, tilt it up,
+ * down or right - and doing it inside the window banks a small
+ * discount (logic.js
  * owns the money). A miss earns one revival try with a fresh
  * command - the revival chance, moved over from the slot. Pure
  * and random-injected so tests are deterministic. Node 8
@@ -19,12 +20,24 @@
  * main.js absorbs meter-button actions while an event runs.
  */
 
-var COMMANDS = ['press', 'right', 'left'];
+/* No tilt-left command: the kit treats a west tilt with nothing
+ * to its left as BACK and closes the screen (display.js _ccu /
+ * _back), and the HMI takes west as BACK itself when there is no
+ * controller gate, so asking for it could leave the app. Up,
+ * down and right tilts only move the kit's focus, which the
+ * event absorbs. */
+var COMMANDS = ['press', 'right', 'left',
+  'tiltUp', 'tiltDown', 'tiltRight'];
 var LABELS = {
   press: '押せ!!',
   right: '右に回せ!!',
-  left: '左に回せ!!'
+  left: '左に回せ!!',
+  tiltUp: '上に倒せ!!',
+  tiltDown: '下に倒せ!!',
+  tiltRight: '右に倒せ!!'
 };
+/* Tilt commands by the decode() direction they want. */
+var TILT_COMMAND = { tiltUp: 'N', tiltDown: 'S', tiltRight: 'E' };
 /* Long enough to react without hurrying while driving; missing it
  * costs nothing. */
 var WINDOW_MS = 4000;
@@ -34,10 +47,20 @@ var RESULT_MS = 1200;
  * revival banner length), and its slightly shorter window. */
 var REVIVAL_BANNER_MS = 900;
 var REVIVAL_WINDOW_MS = 3000;
-/* Knob clicks needed for a turn command (net, so a click the wrong
- * way first can still be recovered). Two clicks keeps one stray
- * detent from navigation momentum from counting. */
+/* Knob clicks needed for a turn command, all in the commanded
+ * direction: one click the wrong way fails the try at once, as
+ * does any other wrong input (a press during a turn or tilt
+ * command, a turn or tilt during a press command, a tilt the
+ * wrong way). Two clicks keeps one stray detent from navigation
+ * momentum from counting as a success. */
 var TURN_CLICKS = 2;
+/* Inputs in the first moments after the command appears are
+ * ignored: residual knob momentum or a press already on its way
+ * when the command showed must not fail (or pass) the try. The
+ * knob counter baseline is the state decode() last saw, which
+ * main.js keeps updating even between events, so movement from
+ * before the command never counts either. */
+var GRACE_MS = 200;
 /* Success reward, banked per event (logic.js applies it). */
 var REWARD_YEN = 100;
 
@@ -98,9 +121,11 @@ function decode(prev, v) {
 /*
  * One timing event. create(atYen, command, startedAtMs); feed
  * decoded actions with input(action, nowMs) where action is
- * { press, clicks }; poll(nowMs) settles a timeout. phase:
+ * { press, clicks, tilt }; poll(nowMs) settles a timeout. phase:
  * 'waiting' -> 'success' | 'missed', then done after RESULT_MS.
- * Wrong inputs never fail the event - they just do not count.
+ * Any input other than the commanded one fails the try at once
+ * (the run then offers the revival try); only the grace window
+ * at the start is ignored.
  */
 function create(atYen, command, startedAtMs, windowMs) {
   var ev = {
@@ -122,16 +147,32 @@ function create(atYen, command, startedAtMs, windowMs) {
   ev.input = function (action, nowMs) {
     if (ev.phase !== 'waiting') return null;
     if (nowMs > ev.deadlineMs) return settle('missed', nowMs);
+    if (nowMs < startedAtMs + GRACE_MS) return null;
+    if (!action) return null;
+    var clicks = action.clicks || 0;
     if (command === 'press') {
-      if (action && action.press) return settle('success', nowMs);
+      if (clicks || action.tilt) return settle('missed', nowMs);
+      if (action.press) return settle('success', nowMs);
       return null;
     }
-    if (action && action.clicks) {
-      ev.netClicks += action.clicks;
-      if (command === 'right' && ev.netClicks >= TURN_CLICKS) {
-        return settle('success', nowMs);
+    if (TILT_COMMAND[command]) {
+      if (action.press || clicks) return settle('missed', nowMs);
+      if (action.tilt) {
+        return settle(action.tilt === TILT_COMMAND[command]
+          ? 'success' : 'missed', nowMs);
       }
-      if (command === 'left' && ev.netClicks <= -TURN_CLICKS) {
+      return null;
+    }
+    /* Turn commands: a press, a tilt, or one click the wrong
+     * way fails; clicks the commanded way add up to TURN_CLICKS. */
+    if (action.press || action.tilt) return settle('missed', nowMs);
+    if (clicks) {
+      if ((command === 'right' && clicks < 0)
+          || (command === 'left' && clicks > 0)) {
+        return settle('missed', nowMs);
+      }
+      ev.netClicks += clicks;
+      if (Math.abs(ev.netClicks) >= TURN_CLICKS) {
         return settle('success', nowMs);
       }
     }
@@ -227,6 +268,8 @@ module.exports = {
   REVIVAL_BANNER_MS: REVIVAL_BANNER_MS,
   REVIVAL_WINDOW_MS: REVIVAL_WINDOW_MS,
   TURN_CLICKS: TURN_CLICKS,
+  GRACE_MS: GRACE_MS,
+  TILT_COMMAND: TILT_COMMAND,
   REWARD_YEN: REWARD_YEN,
   pickCommand: pickCommand,
   decode: decode,

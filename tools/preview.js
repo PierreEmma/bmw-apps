@@ -18,6 +18,7 @@
  *     preview/taxi-slot-discount.png      fare after the slot discount
  *     preview/taxi-timing.png             timing event at 2,500 yen
  *     preview/taxi-timing-success.png     timing event succeeded
+ *     preview/taxi-timing-tilt.png        timing event, tilt command
  *     preview/taxi-result.png             settlement result (dopamine)
  *     preview/taxi-result-yazaki.png      settlement result (Yazaki)
  * The two gauges (distance / low-speed time) show on every frame.
@@ -133,6 +134,7 @@ function runScenario(style, driveSeconds, frames, randomSeq, opts) {
       if (ccuHandler) ccuHandler(state);
     });
     loopFn();
+    if (!frame.file) return; // input-only frame, nothing to save
     var cv = new Canvas(1600, 520);
     rec.play(lastRec.words(), cv);
     fs.writeFileSync(path.join(ROOT, 'preview', frame.file), cv.png());
@@ -173,17 +175,22 @@ runScenario('dopa', cs, [
 
 /* Timing event at 2,500: the slot rests there, the cut-in band
  * shows alone (1.6 s), then the command appears. Random: losing
- * spins at 1,000 / 1,500 / 2,000, then 0.5 picks "turn right";
- * two clockwise knob clicks succeed. */
-function ccu(k, pb) {
+ * spins at 1,000 / 1,500 / 2,000, then 0.25 picks "turn right";
+ * two clockwise knob clicks succeed. A second run picks the
+ * tilt-up command (0.55) and tilts north. */
+function ccu(k, pb, df) {
   return { frontRotaryEncoderOperation: k,
     frontRotaryEncoderPushButton: pb || 0,
-    frontRotaryEncoderDeflection: 0 };
+    frontRotaryEncoderDeflection: df || 0 };
 }
 runScenario('dopa', cs, [
   { file: 'taxi-timing.png', advanceMs: 1900, ccu: [ccu(100)] },
   { file: 'taxi-timing-success.png', advanceMs: 600, ccu: [ccu(102)] }
-], lose.concat(lose, lose, [0.5]));
+], lose.concat(lose, lose, [0.25]));
+runScenario('dopa', cs, [
+  { file: 'taxi-timing-tilt.png', advanceMs: 1900, ccu: [ccu(100)] },
+  { advanceMs: 600, ccu: [ccu(100, 0, 1)] }
+], lose.concat(lose, lose, [0.55]));
 runScenario('yazaki', 1170, [
   { file: 'taxi-result-yazaki.png', payClick: true, advanceMs: 100 }
 ]);
