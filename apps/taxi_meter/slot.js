@@ -10,7 +10,7 @@
  * text - pixel images do not reach the Store renderer.
  */
 
-var WIN_CHANCE = 1 / 3;      // per spin
+var WIN_CHANCE = 1 / 6;      // per spin (was 1/3: 4 wins / -710 yen on a 4,100 yen ride)
 var DISCOUNT_RATE = 0.10;    // of the displayed fare at the win
 /* Digits only on the reels (a yen sign used to ride along and
  * looked wrong in the windows). */
