@@ -80,9 +80,9 @@ mgu.run({
     /* Dopamine mode: cut-in overlay state and the cabin LED. */
     var cutin = null; // { milestone, slot, startedAtMs }
     var cutinQueue = []; // milestones crossed mid-cut-in, shown next
-    /* Timing event at 2,500-yen marks (timing.js): the run on
-     * screen, marks queued behind a cut-in band, and the last
-     * FrontCCU state for decoding knob / press edges. */
+    /* Timing event at random fare intervals (timing.js): the
+     * run on screen, events queued behind a slot / cut-in band,
+     * and the last FrontCCU state for decoding knob edges. */
     var timingRun = null;
     var timingQueue = [];
     var ccuPrev = null;
@@ -223,10 +223,10 @@ mgu.run({
         }
       }
     }
-    /* Timing event: starts once the mark's cut-in band is done
-     * (the slot rests at 2,500-yen marks), one controller command
-     * against the clock, a revival try on a miss. Success banks
-     * the reward in logic.js. */
+    /* Timing event: starts once any slot / cut-in band on
+     * screen is done, a chain of controller commands against
+     * the clock, a revival try on a miss. Success banks the
+     * reward in logic.js. */
     function timingOn() {
       return festive() && settings.get('timingEvent') !== false;
     }
@@ -269,7 +269,7 @@ mgu.run({
         onTimingPhase(timingRun.poll(nowMs), nowMs);
         if (timingRun.done(nowMs)) timingRun = null;
       }
-      if (!timingRun && timingQueue.length
+      if (!timingRun && timingQueue.length && !cutinQueue.length
           && (!cutin || nowMs - cutin.startedAtMs >= cutinBandMs(cutin))) {
         startTiming(timingQueue.shift(), nowMs);
       }
@@ -305,18 +305,21 @@ mgu.run({
     function handleEvents(events, nowMs) {
       events.forEach(function (e) {
         if (e.type === 'milestone' || e.type === 'slot') {
-          /* A band crossed while another is still spinning queues
-           * behind it instead of stomping the reels. */
-          if (cutin && nowMs - cutin.startedAtMs < cutinBandMs(cutin)) {
+          /* A band crossed while another is still spinning - or
+           * while a timing event runs - queues behind it instead
+           * of stomping the reels / the commands. */
+          if (timingRun || timingQueue.length
+              || (cutin && nowMs - cutin.startedAtMs < cutinBandMs(cutin))) {
             cutinQueue.push(e);
           } else {
             startCutin(e, nowMs);
           }
         }
         if (e.type === 'timing') {
-          /* Behind the mark's cut-in band, and behind a run
-           * already on screen. */
-          if (timingRun || (cutin
+          /* Behind any slot / cut-in band (queued ones too), and
+           * behind a run already on screen, so the panels never
+           * overlap. */
+          if (timingRun || cutinQueue.length || (cutin
               && nowMs - cutin.startedAtMs < cutinBandMs(cutin))) {
             timingQueue.push(e.at);
           } else {
@@ -362,7 +365,7 @@ mgu.run({
       var s = currentSpeed(now);
       if (s.kmh != null) trip.sample(now, s.kmh, s.demo);
       pollEvents(now);
-      if (cutinQueue.length &&
+      if (cutinQueue.length && !timingRun &&
           (!cutin || now - cutin.startedAtMs >= cutinBandMs(cutin))) {
         startCutin(cutinQueue.shift(), now);
       }
@@ -496,20 +499,18 @@ mgu.run({
         drawLabel(cv, comboText, 26, comm() ? 675 : 680, 132,
           comm() ? '#ffd76a' : '#ffee00', null);
         if (view.fares) {
-          /* Whichever comes first: a 500-yen slot spin, or the
-           * timing event that takes the 2,500-yen marks over. */
-          var timingNext = view.nextTimingMark != null
-            && view.nextTimingMark <= view.nextSlotMark;
-          var mark = timingNext ? view.nextTimingMark : view.nextSlotMark;
+          /* Next slot spin only. The timing event fires at a
+           * random fare and deliberately gets no countdown, so
+           * its moment cannot be anticipated. */
+          var mark = view.nextSlotMark;
           var rest = mark - view.fares.tokyo;
           drawLabel(cv, comm()
-            ? (timingNext ? T('Ordre ', 'Приказ ', '')
-                : T('Loterie ', 'Лотерея ', ''))
+            ? T('Loterie ', 'Лотерея ', '')
               + logic.fmtYen(mark) + ' \u00a5 \u00b7 '
               + T('reste ', 'осталось ', '')
               + logic.fmtYen(rest) + ' \u00a5'
-            : (timingNext ? '次タイミング' : '次スロット')
-              + logic.fmtYen(mark) + '円 残り' + logic.fmtYen(rest) + '円',
+            : '次スロット' + logic.fmtYen(mark) + '円 残り'
+              + logic.fmtYen(rest) + '円',
             24, 975, 132, COL.white, null);
         }
       }
@@ -1217,7 +1218,7 @@ mgu.run({
       /* cut-in / slot band: a slanted band across the whole face */
       if ((dp || cm) && cutin) drawBand(cv, nowMs, view);
 
-      /* timing event panel (after the mark's cut-in band) */
+      /* timing event panel (after any slot / cut-in band) */
       if ((dp || cm) && timingRun) drawTiming(cv, nowMs, view);
 
       /* settlement result, held until vacant is pressed */

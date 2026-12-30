@@ -16,7 +16,7 @@
  *     preview/taxi-slot-revival.png       revival chance banner at 2,500
  *     preview/taxi-slot-win.png           revival spin stopped on 777
  *     preview/taxi-slot-discount.png      fare after the slot discount
- *     preview/taxi-timing.png             timing event at 2,500 yen
+ *     preview/taxi-timing.png             timing event (random fare)
  *     preview/taxi-timing-step.png        timing chain, second command
  *     preview/taxi-timing-success.png     timing event succeeded
  *     preview/taxi-timing-tilt.png        timing event, tilt command
@@ -56,6 +56,29 @@ function cutinSecond() {
   return 600;
 }
 
+/* When does the demo drive reach the random timing threshold?
+ * With the slot off and the first gap draw pinned at 0.5 the
+ * threshold is the initial 500 yen + 2,500 = 3,000 yen. Mirrors
+ * the app feed exactly (500 ms steps, demo speed by elapsed). */
+function timingSecond() {
+  var trip = logic.createTrip({
+    timingRandom: function () { return 0.5; }
+  });
+  trip.setTimingEnabled(true);
+  var t0 = new Date(2026, 11, 28, 12, 0, 0).getTime();
+  trip.press('jissha', t0);
+  trip.poll(t0);
+  for (var step = 1; step < 7200; step++) {
+    var now = t0 + step * 500;
+    trip.sample(now, logic.demoSpeed(step * 0.5), true);
+    var ev = trip.poll(now);
+    for (var i = 0; i < ev.length; i++) {
+      if (ev[i].type === 'timing') return step * 0.5;
+    }
+  }
+  return 600;
+}
+
 function runScenario(style, driveSeconds, frames, randomSeq, opts) {
   fakeNow = new Date(2026, 11, 28, 12, 0, 0).getTime();
   var clicks = {}, intervalCb = null, loopFn = null, lastRec = null;
@@ -63,7 +86,8 @@ function runScenario(style, driveSeconds, frames, randomSeq, opts) {
     city: 'tokyo', fxEur: 173.7, fxGbp: 207.2, pickupYen: 500,
     demoProfile: true, theme: 'm_tricolour', layout: 'full',
     renderer: 'auto', demo: 'on', meterStyle: style, ambientLed: false,
-    screenFlash: 'on', slotMachine: true, sound: 'off',
+    screenFlash: 'on', sound: 'off',
+    slotMachine: !(opts && opts.slotMachine === false),
     timingEvent: !(opts && opts.timingEvent === false)
   };
   var ccuHandler = null;
@@ -195,29 +219,32 @@ runScenario('dopa', cs, [
 ], lose.concat(lose, lose, [0.9, 0.1, 0.1, 0.5, 0.9, 0.5, 0.1]),
   { timingEvent: false });
 
-/* Timing event at 2,500: the slot rests there, the cut-in band
- * shows alone (1.6 s), then the command chain appears. Random:
- * losing spins at 1,000 / 1,500 / 2,000, then a three-command
- * chain (count draw 0): turn right (0.25), press (0), tilt up
- * (0.55). Frames show the first command, the second with one
- * progress dot filled, then the success banner. A second run
- * picks a two-command chain starting with tilt up. */
+/* Timing event at a random fare: slot off for this scenario,
+ * first gap draw 0.5 puts the threshold at 3,000 yen (no
+ * countdown on screen; the next gap is drawn as it fires),
+ * then a three-command chain (count draw
+ * 0): turn right (0.25), press (0), tilt up (0.55). Frames show
+ * the first command, the second with one progress dot filled,
+ * then the success banner. A second run picks a two-command
+ * chain starting with tilt up. */
 function ccu(k, pb, df) {
   return { frontRotaryEncoderOperation: k,
     frontRotaryEncoderPushButton: pb || 0,
     frontRotaryEncoderDeflection: df || 0 };
 }
-runScenario('dopa', cs, [
-  { file: 'taxi-timing.png', advanceMs: 1900, ccu: [ccu(100)] },
+var ts = timingSecond();
+console.log('random timing event at demo second', ts);
+runScenario('dopa', ts, [
+  { file: 'taxi-timing.png', advanceMs: 100, ccu: [ccu(100)] },
   { file: 'taxi-timing-step.png', advanceMs: 600, ccu: [ccu(102)] },
   { advanceMs: 600, ccu: [ccu(102, 1)] },
   { file: 'taxi-timing-success.png', advanceMs: 600,
     ccu: [ccu(102, 0, 1)] }
-], lose.concat(lose, lose, [0, 0.25, 0, 0.55]));
-runScenario('dopa', cs, [
-  { file: 'taxi-timing-tilt.png', advanceMs: 1900, ccu: [ccu(100)] },
+], [0.5, 0.9, 0, 0.25, 0, 0.55], { slotMachine: false });
+runScenario('dopa', ts, [
+  { file: 'taxi-timing-tilt.png', advanceMs: 100, ccu: [ccu(100)] },
   { advanceMs: 600, ccu: [ccu(100, 0, 1)] }
-], lose.concat(lose, lose, [0.9, 0.55, 0]));
+], [0.5, 0.9, 0.9, 0.55, 0], { slotMachine: false });
 runScenario('yazaki', 1170, [
   { file: 'taxi-result-yazaki.png', payClick: true, advanceMs: 100 }
 ]);

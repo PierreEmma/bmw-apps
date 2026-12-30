@@ -71,16 +71,28 @@ function milestoneFor(style, at) {
  * spinning twice as often cannot discount the trip away. */
 var SLOT_STEP_YEN = 500;
 var REVIVAL_STEP_YEN = 2500;
-/* Timing event at the 2,500 yen marks, replacing the slot spin
- * there (the 500-yen spins in between stay): after the cut-in
- * band, a chain of two or three controller commands (press /
- * turn / tilt) at 1.3 s apiece banks its reward off, in its own
- * pot beside the slot discount; a miss earns one revival try,
- * the revival chance moved over from the slot. Off until
+/* Timing event at random fare intervals: a chain of two or
+ * three controller commands (press / turn / tilt) at 1.3 s
+ * apiece banks its reward off, in its own pot beside the slot
+ * discount; a miss earns one revival try. The gap to the next
+ * event is drawn uniformly from 1,500 to 3,500 yen of displayed
+ * fare (mean 2,500, the old fixed step) at the start of the
+ * trip and again as each event fires, so the moment cannot be
+ * anticipated - nothing on screen counts down to it. The slot
+ * spins at every 500-yen mark as usual; when both land in the
+ * same poll the timing event queues behind the slot / cut-in
+ * band in main.js, so the panels never overlap. Off until
  * setTimingEnabled(true) (main.js ties it to dopamine mode + its
- * setting); with it off the 2,500-yen slot spin and its revival
- * run as before. A miss costs nothing either way. */
-var TIMING_STEP_YEN = 2500;
+ * setting). A miss costs nothing either way. */
+var TIMING_MIN_GAP_YEN = 1500;
+var TIMING_MAX_GAP_YEN = 3500;
+function timingGapYen(random) {
+  var r = (random || Math.random)();
+  if (!(r >= 0)) r = 0;
+  if (r > 1) r = 1;
+  return Math.round(TIMING_MIN_GAP_YEN
+    + r * (TIMING_MAX_GAP_YEN - TIMING_MIN_GAP_YEN));
+}
 var SLOT_DISCOUNT_CAP_RATE = 0.20;
 
 /* Demo drive profile: flowing, a stop, crawling, flowing, a stop.
@@ -124,7 +136,7 @@ function fmtClock(seconds) {
 }
 
 /*
- * opts: { pickupYen, fxEur, fxGbp, random, slotWinChance }
+ * opts: { pickupYen, fxEur, fxGbp, random, timingRandom, slotWinChance }
  * The cut-in slot machine is off until setSlotEnabled(true) (main.js
  * ties it to dopamine mode + its setting); random is injectable so
  * tests can force wins and losses.
@@ -139,6 +151,10 @@ function createTrip(opts) {
   };
 
   var random = opts.random || function () { return Math.random(); };
+  /* Separate draw for the timing-event gaps so tests can pin the
+   * schedule without disturbing the slot sequence; in the car
+   * both fall through to Math.random. */
+  var timingRandom = opts.timingRandom || random;
   var slotEnabled = false;
   var slotDiscountYen = 0;   // accumulated slot winnings this trip
   var slotWins = 0;          // 777s this trip (revival wins count)
@@ -171,7 +187,8 @@ function createTrip(opts) {
   var prevShownYen = null;   // displayed Tokyo fare at the last poll
   var shownMilestones = {};  // at -> true, once per trip
   var shownSlotMarks = {};   // 500-yen mark -> true, once per trip
-  var shownTimingMarks = {}; // 2,500-yen mark -> true, once per trip
+  var nextTimingAtYen = null; // displayed fare the next event fires at
+  var timingBaselineYen = null; // displayed fare when it was drawn
 
   function reset() {
     trip.mode = 'kuusha';
@@ -198,7 +215,8 @@ function createTrip(opts) {
     prevShownYen = null;
     shownMilestones = {};
     shownSlotMarks = {};
-    shownTimingMarks = {};
+    nextTimingAtYen = null;
+    timingBaselineYen = null;
   }
 
   function startHired(nowMs) {
@@ -226,7 +244,8 @@ function createTrip(opts) {
     prevShownYen = null;
     shownMilestones = {};
     shownSlotMarks = {};
-    shownTimingMarks = {};
+    nextTimingAtYen = null;
+    timingBaselineYen = null;
   }
 
   /* The big side buttons. Returns the new mode. */
@@ -426,12 +445,23 @@ function createTrip(opts) {
       trip.lastFareUpAtMs = nowMs;
       events.push({ type: 'fareUp', steps: steps, combo: trip.combo });
     }
+    /* Draw the first gap once the trip is under way (and again
+     * if the event is switched on mid-trip): the threshold is
+     * the displayed fare now plus a random 1,500-3,500 yen. The
+     * baseline poll itself never fires, so a pickup fee already
+     * on at the start cannot trigger it instantly. */
+    if (timingEnabled && nextTimingAtYen == null
+        && trip.mode === 'jissha') {
+      timingBaselineYen = f.tokyo;
+      nextTimingAtYen = f.tokyo + timingGapYen(timingRandom);
+    }
     if (prevShownYen != null && f.tokyo > prevShownYen) {
       /* Every 500-yen mark crossed, in order. A mark that is also
        * a cut-in milestone becomes the milestone event (the spin
        * rides inside its band); other marks are slot-only. Marks
        * and milestones each fire once per trip, so a slot discount
-       * pulling the fare back under a mark never re-fires it. */
+       * pulling the fare back under a mark never re-fires it. The
+       * slot spins at every mark, 2,500-yen marks included. */
       var firstMark = Math.floor(prevShownYen / SLOT_STEP_YEN) * SLOT_STEP_YEN
         + SLOT_STEP_YEN;
       for (var mark = firstMark; mark <= f.tokyo; mark += SLOT_STEP_YEN) {
@@ -440,33 +470,36 @@ function createTrip(opts) {
         for (var i = 0; i < MILESTONES.length; i++) {
           if (MILESTONES[i].at === mark) milestone = MILESTONES[i];
         }
-        var timingMark = timingEnabled && mark % TIMING_STEP_YEN === 0;
         if (milestone && !shownMilestones[mark]) {
           shownMilestones[mark] = true;
           shownSlotMarks[mark] = true;
           var ev = { type: 'milestone', milestone: milestone, slot: null };
-          /* At a timing mark the slot rests: the cut-in band shows
-           * alone, then the timing event runs (below). */
-          if (slotEnabled && !timingMark) {
+          if (slotEnabled) {
             ev.slot = spinAt(mark, f.tokyo);
             f = fares(nowMs);
           }
           events.push(ev);
-        } else if (!milestone && slotEnabled && !timingMark
-            && !shownSlotMarks[mark]) {
+        } else if (!milestone && slotEnabled && !shownSlotMarks[mark]) {
           shownSlotMarks[mark] = true;
           var record = spinAt(mark, f.tokyo);
           f = fares(nowMs);
           events.push({ type: 'slot', at: mark, slot: record });
         }
-        /* The timing event takes the 2,500-yen mark over from the
-         * slot, queued behind that mark's cut-in band by main.js.
-         * Once per mark per trip, like the slot. */
-        if (timingMark && !shownTimingMarks[mark]) {
-          shownTimingMarks[mark] = true;
-          timingEvents += 1;
-          events.push({ type: 'timing', at: mark });
-        }
+      }
+      /* The random timing event: fires when the displayed fare
+       * reaches the drawn threshold, after any slot / milestone
+       * event from the same poll (main.js queues it behind that
+       * band). The next gap is drawn at once from the fare now,
+       * before any reward discount, so successive events stay
+       * 1,500-3,500 yen of fare apart. */
+      if (timingEnabled && nextTimingAtYen != null
+          && prevShownYen < nextTimingAtYen
+          && f.tokyo >= nextTimingAtYen) {
+        var atYen = nextTimingAtYen;
+        timingEvents += 1;
+        events.push({ type: 'timing', at: atYen });
+        timingBaselineYen = f.tokyo;
+        nextTimingAtYen = f.tokyo + timingGapYen(timingRandom);
       }
     }
     prevMeterYen = meterYen;
@@ -485,32 +518,21 @@ function createTrip(opts) {
     return yen;
   }
 
-  /* The next 500-yen slot mark above the displayed fare. Timing
-   * marks rest the slot, so they are skipped while the timing
-   * event is on. */
+  /* The next 500-yen slot mark above the displayed fare. */
   function nextSlotMark(nowMs) {
     var f = fares(nowMs);
     if (!f) return SLOT_STEP_YEN * 2;
     var mark = Math.floor(f.tokyo / SLOT_STEP_YEN) * SLOT_STEP_YEN
       + SLOT_STEP_YEN;
-    while (shownSlotMarks[mark]
-        || (timingEnabled && mark % TIMING_STEP_YEN === 0)) {
-      mark += SLOT_STEP_YEN;
-    }
+    while (shownSlotMarks[mark]) mark += SLOT_STEP_YEN;
     return mark;
   }
 
-  /* The next 2,500-yen timing mark above the displayed fare, or
-   * null while the timing event is off. */
-  function nextTimingMark(nowMs) {
-    if (!timingEnabled) return null;
-    var f = fares(nowMs);
-    if (!f) return TIMING_STEP_YEN;
-    var mark = Math.floor(f.tokyo / TIMING_STEP_YEN) * TIMING_STEP_YEN
-      + TIMING_STEP_YEN;
-    while (shownTimingMarks[mark]) mark += TIMING_STEP_YEN;
-    return mark;
-  }
+  /* The next timing event is deliberately not exposed: it fires
+   * at a random fare, and a countdown would give the moment
+   * away. Kept as an always-null accessor so no display code can
+   * accidentally start counting down to it. */
+  function nextTimingMark() { return null; }
 
   /*
    * Settlement summary for the pay screen: what the trip was, what
@@ -614,7 +636,15 @@ function createTrip(opts) {
     pressBottom: pressBottom,
     cycleCity: cycleCity,
     setSlotEnabled: function (on) { slotEnabled = !!on; },
-    setTimingEnabled: function (on) { timingEnabled = !!on; },
+    setTimingEnabled: function (on) {
+      timingEnabled = !!on;
+      /* Switching off drops the drawn threshold; switching back
+       * on draws a fresh gap from the fare at the next poll. */
+      if (!timingEnabled) {
+        nextTimingAtYen = null;
+        timingBaselineYen = null;
+      }
+    },
     bankTimingSuccess: bankTimingSuccess,
     sample: sample,
     poll: poll,
@@ -636,7 +666,9 @@ module.exports = {
   SLOT_STEP_YEN: SLOT_STEP_YEN,
   REVIVAL_STEP_YEN: REVIVAL_STEP_YEN,
   SLOT_DISCOUNT_CAP_RATE: SLOT_DISCOUNT_CAP_RATE,
-  TIMING_STEP_YEN: TIMING_STEP_YEN,
+  TIMING_MIN_GAP_YEN: TIMING_MIN_GAP_YEN,
+  TIMING_MAX_GAP_YEN: TIMING_MAX_GAP_YEN,
+  timingGapYen: timingGapYen,
   createTrip: createTrip,
   demoSpeed: demoSpeed,
   modeLampLabel: modeLampLabel,

@@ -247,22 +247,48 @@ var clips = require('../apps/taxi_meter/sound_clips');
   assert.ok(clips[k] && clips[k].mp3 && clips[k].ms > 0, k);
 });
 
-/* Logic: at 2,500-yen marks the slot rests and the timing event
- * fires instead; 500-yen spins in between stay. Drive at a steady
- * speed until the fare passes 2,500 and collect every event. */
+/* Random gap: uniform 1,500-3,500 yen, mean 2,500. */
+assert.strictEqual(logic.TIMING_MIN_GAP_YEN, 1500);
+assert.strictEqual(logic.TIMING_MAX_GAP_YEN, 3500);
+assert.strictEqual(logic.timingGapYen(function () { return 0; }), 1500);
+assert.strictEqual(logic.timingGapYen(function () { return 0.5; }), 2500);
+assert.strictEqual(logic.timingGapYen(function () { return 1; }), 3500);
+var gapSum = 0;
+for (var gi = 0; gi < 2000; gi++) {
+  var gap = logic.timingGapYen(Math.random);
+  assert.ok(gap >= 1500 && gap <= 3500, 'gap in range: ' + gap);
+  gapSum += gap;
+}
+assert.ok(Math.abs(gapSum / 2000 - 2500) < 120,
+  'gap mean near 2,500: ' + (gapSum / 2000));
+
+/* Logic: the timing event fires at a random fare, not at the
+ * 2,500-yen marks, and the slot spins at every 500-yen mark
+ * again (2,500 included, revival and all). Drive at a steady
+ * speed and collect every event. timingRandom is injected so
+ * the schedule is pinned: first gap draw 0 -> threshold at the
+ * initial 500 yen + 1,500 = 2,000 yen exactly, landing in the
+ * same poll as the 2,000-yen slot spin. */
 var noon = new Date(2026, 11, 28, 12, 0, 0).getTime();
-function driveCollect(trip) {
+function driveCollect(trip, targetYen) {
   var events = [];
   trip.press('jissha', noon);
   events = events.concat(trip.poll(noon));
-  for (var s = 1; s <= 1800; s++) {
+  for (var s = 1; s <= 3600; s++) {
     trip.sample(noon + s * 1000, 40, false);
     events = events.concat(trip.poll(noon + s * 1000));
-    if (trip.view(noon + s * 1000).fares.tokyo >= 2600) break;
+    if (trip.view(noon + s * 1000).fares.tokyo >= (targetYen || 2600)) break;
   }
   return events;
 }
-var trip = logic.createTrip({ random: function () { return 0.9; } });
+function seqRandom(seq) {
+  var rest = seq.slice();
+  return function () { return rest.length ? rest.shift() : 0.9; };
+}
+var trip = logic.createTrip({
+  random: function () { return 0.9; },
+  timingRandom: seqRandom([0, 1])
+});
 trip.setSlotEnabled(true);
 trip.setTimingEnabled(true);
 var events = driveCollect(trip);
@@ -271,20 +297,49 @@ var slotMarks = events.filter(function (e) { return e.type === 'slot'; })
 var milestone2500 = events.filter(function (e) {
   return e.type === 'milestone' && e.milestone.at === 2500;
 })[0];
-var timingMarks = events.filter(function (e) { return e.type === 'timing'; })
+var timingAts = events.filter(function (e) { return e.type === 'timing'; })
   .map(function (e) { return e.at; });
 assert.deepStrictEqual(slotMarks, [1500, 2000],
-  'slot spins only between timing marks: ' + slotMarks);
+  'slot spins at every 500-yen mark: ' + slotMarks);
 assert.ok(milestone2500, '2,500 cut-in still shows');
-assert.strictEqual(milestone2500.slot, null,
-  'no slot spin inside the 2,500 cut-in');
-assert.deepStrictEqual(timingMarks, [2500]);
-/* Order at the mark: cut-in first, timing event after it. */
-assert.ok(events.indexOf(milestone2500)
-  < events.findIndex(function (e) { return e.type === 'timing'; }));
+assert.ok(milestone2500.slot, 'slot spins inside the 2,500 cut-in again');
+assert.ok(milestone2500.slot.revival,
+  'slot revival at 2,500 is back too');
+assert.deepStrictEqual(timingAts, [2000],
+  'timing fires at the random threshold, not 2,500: ' + timingAts);
+/* Overlap in one poll: the slot event comes first, the timing
+ * event after it (main.js queues it behind the band). */
+var slot2000 = events.findIndex(function (e) {
+  return e.type === 'slot' && e.at === 2000;
+});
+assert.ok(slot2000 >= 0
+  && slot2000 < events.findIndex(function (e) { return e.type === 'timing'; }),
+  'timing queues behind the same-poll slot spin');
 
-/* Next-event marks: slot skips 2,500 while timing is on. */
-var trip2 = logic.createTrip({});
+/* Successive events stay a random gap apart and land off the
+ * old fixed marks: shortest gaps (draw 0) from the initial fare
+ * put thresholds near 2,000 / 3,500 / 5,000, never exactly on a
+ * 2,500 multiple after the first. */
+var tripGaps = logic.createTrip({
+  random: function () { return 0.9; },
+  timingRandom: function () { return 0; }
+});
+tripGaps.setSlotEnabled(true);
+tripGaps.setTimingEnabled(true);
+var gapEvents = driveCollect(tripGaps, 5600);
+var gapAts = gapEvents.filter(function (e) { return e.type === 'timing'; })
+  .map(function (e) { return e.at; });
+assert.ok(gapAts.length >= 3, 'several random events: ' + gapAts);
+assert.strictEqual(gapAts[0], 2000);
+for (var ai = 1; ai < gapAts.length; ai++) {
+  var apart = gapAts[ai] - gapAts[ai - 1];
+  assert.ok(apart >= 1500 && apart <= 1700,
+    'shortest gap spacing: ' + apart);
+}
+
+/* No countdown: the next timing moment is never exposed, while
+ * the next slot mark still is. */
+var trip2 = logic.createTrip({ timingRandom: seqRandom([0.5]) });
 trip2.setSlotEnabled(true);
 trip2.setTimingEnabled(true);
 trip2.press('jissha', noon);
@@ -295,8 +350,10 @@ for (var s2 = 1; s2 <= 1800; s2++) {
   if (trip2.view(noon + s2 * 1000).fares.tokyo >= 2100) break;
 }
 var v2 = trip2.view(noon + s2 * 1000);
-assert.strictEqual(v2.nextTimingMark, 2500);
-assert.strictEqual(v2.nextSlotMark, 3000);
+assert.strictEqual(v2.nextTimingMark, null,
+  'no timing countdown is exposed');
+assert.strictEqual(trip2.nextTimingMark(noon), null);
+assert.strictEqual(v2.nextSlotMark, 2500);
 
 /* Banking a success takes the reward off, in its own pot, and
  * the result panel counts it. */
@@ -316,11 +373,14 @@ assert.strictEqual(res.timingEvents, 1);
 assert.strictEqual(res.timingDiscountYen, timing.REWARD_THREE_YEN);
 assert.strictEqual(res.finalYen, before - timing.REWARD_THREE_YEN);
 
-/* Timing off: the 2,500-yen slot spin (with its revival) is back,
- * and no timing event fires. */
-var trip3 = logic.createTrip({ random: function () { return 0.9; } });
+/* Timing off: no timing event fires at any fare, and the
+ * 2,500-yen slot spin (with its revival) runs as usual. */
+var trip3 = logic.createTrip({
+  random: function () { return 0.9; },
+  timingRandom: function () { return 0; }
+});
 trip3.setSlotEnabled(true);
-var events3 = driveCollect(trip3);
+var events3 = driveCollect(trip3, 3600);
 var m3 = events3.filter(function (e) {
   return e.type === 'milestone' && e.milestone.at === 2500;
 })[0];
@@ -331,8 +391,8 @@ assert.strictEqual(events3.filter(function (e) {
 }).length, 0);
 assert.strictEqual(trip3.view(noon).nextTimingMark, null);
 
-/* Timing on, slot off: cut-in band alone, then the event. */
-var trip4 = logic.createTrip({});
+/* Timing on, slot off: the random event still fires. */
+var trip4 = logic.createTrip({ timingRandom: seqRandom([0, 1]) });
 trip4.setTimingEnabled(true);
 var events4 = driveCollect(trip4);
 assert.strictEqual(events4.filter(function (e) {
@@ -340,9 +400,30 @@ assert.strictEqual(events4.filter(function (e) {
 }).length, 0);
 assert.deepStrictEqual(events4.filter(function (e) {
   return e.type === 'timing';
-}).map(function (e) { return e.at; }), [2500]);
+}).map(function (e) { return e.at; }), [2000]);
 
-/* Reset clears the timing pot and marks. */
+/* Switching the event off and back on mid-trip draws a fresh
+ * gap from the fare then, instead of firing at once. */
+var trip5 = logic.createTrip({
+  random: function () { return 0.9; },
+  timingRandom: seqRandom([0, 0])
+});
+trip5.setTimingEnabled(true);
+trip5.press('jissha', noon);
+trip5.poll(noon);
+trip5.setTimingEnabled(false);
+trip5.setTimingEnabled(true);
+var events5 = [];
+for (var s5 = 1; s5 <= 1800; s5++) {
+  trip5.sample(noon + s5 * 1000, 40, false);
+  events5 = events5.concat(trip5.poll(noon + s5 * 1000));
+  if (trip5.view(noon + s5 * 1000).fares.tokyo >= 2100) break;
+}
+assert.deepStrictEqual(events5.filter(function (e) {
+  return e.type === 'timing';
+}).map(function (e) { return e.at; }), [2000]);
+
+/* Reset clears the timing pot. */
 trip.press('kuusha', noon + 1800 * 1000);
 assert.strictEqual(trip.view(noon).timingDiscountYen, 0);
 assert.strictEqual(trip.view(noon).timingWins, 0);
