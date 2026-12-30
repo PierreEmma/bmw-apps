@@ -10,7 +10,7 @@ BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https:/
 
 | アプリ | 説明 | バージョン |
 |---|---|---|
-| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・Londonの3都市運賃、矢崎風／ドパガキ／ソ連／コミューンの4画面 | 0.9.2 |
+| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・London・Moscowの4都市運賃、矢崎風／ドパガキ／ソ連／コミューンの4画面 | 0.10.0 |
 | **CarTV 日本語版**（`av_cartv`） | CarTVに日本語字形を追加し、Jellyfin等の日本語タイトルを表示 | 0.3.5 |
 | **RideTube 日本語版**（`jap_ridetube`） | RideTubeに日本語字形を追加し、日本語の動画タイトルを表示 | 0.7.5 |
 
@@ -57,21 +57,26 @@ BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https:/
 | タイミングイベント | タイミング成功 |
 | ![タイミング](preview/taxi-timing.png) | ![成功](preview/taxi-timing-success.png) |
 
-Paris / London表示:
+Paris / London / Moscow表示:
 
-| Paris | London |
-|---|---|
-| ![Paris](preview/taxi-paris.png) | ![London](preview/taxi-london.png) |
+| Paris | London | Moscow |
+|---|---|---|
+| ![Paris](preview/taxi-paris.png) | ![London](preview/taxi-london.png) | ![Moscow](preview/taxi-moscow.png) |
+
+ソ連モードでMoscow表示:
+
+![ソ連モード・Moscow](preview/taxi-soviet-moscow.png)
 
 ### 運賃計算 / Fares
 
-3都市のメーターが同じ走行で同時に回り、タブで表示を切り替えます。時間帯の判定は各都市の現地時刻（夏時間込み）で行います。
+4都市のメーターが同じ走行で同時に回り、タブで表示を切り替えます。時間帯の判定は各都市の現地時刻（夏時間込み）で行います。
 
 | 都市 | 運賃の要点 |
 |---|---|
-| **東京**（23区、2026-04-20改定） | 初乗り1.0km 500円、232mごとに100円、時速10km以下は85秒ごとに100円、22:00–05:00は2割増。€/£換算も表示 |
+| **東京**（23区、2026-04-20改定） | 初乗り1.0km 500円、232mごとに100円、時速10km以下は85秒ごとに100円、22:00–05:00は2割増。€/£/₽換算も表示 |
 | **Paris**（2026年料金） | 乗車3,00€、最低8,00€、Tarif A/B/Cを現地の曜日・時刻で自動選択。距離と時間のうち高い方で課金 |
 | **London**（ブラックキャブ、TfL料金表2026-04-25施行） | 最低£4.40（最初の20p×2単位込み）、20p単位で距離／時間の早い方で加算（10.4mph未満は時間課金）。Tariff 1（平日05:00–20:00）/ 2（平日20:00–22:00・土日05:00–22:00）/ 3（毎夜22:00–05:00・祝日、祝日判定は未対応）を現地時刻で自動切替。約6マイル超はTariff 2の単位に切替。出典: [TfL Taxi tariffs](https://tfl.gov.uk/how-to-pay/check-travel-costs/taxi-fares/tariffs) |
+| **Moscow**（Yandex Go Эконом公開上限、2026-12-31確認） | モスクワには単一の公式メーター料金がないため、大手配車Yandex Goの公開上限を採用。最低189₽（最初の1km・3分込み）、以降13₽/km＋13₽/分を両方加算、終日同額（需要係数・迎車料金は未対応）。モスクワ現地時刻（UTC+3）表示付き。出典: [Yandex Go Moscow tariffs](https://taxi.yandex.ru/moscow/tariff/) |
 
 ボタンの働き:
 
@@ -125,7 +130,7 @@ CarPlayが音を送っている間、車はアプリ用音声チャンネルを�
 
 | 設定名 | 説明 | 既定 |
 |---|---|---|
-| City | 表示する都市（Tokyo / Paris / London。旧NYC設定値はLondonに引き継ぎ） | Tokyo |
+| City | 表示する都市（Tokyo / Paris / London / Moscow。旧NYC設定値はLondonに引き継ぎ） | Tokyo |
 | Meter style | 矢崎／ドパガキ／ソ連／コミューンモード | Dopamine |
 | Cabin LED follows dopamine / communist mode | 車内LED連動のON/OFF | ON |
 | Screen flash (dopamine / Soviet / Commune mode) | 画面フラッシュ（Off / On / Strong） | On |
@@ -135,7 +140,7 @@ CarPlayが音を送っている間、車はアプリ用音声チャンネルを�
 | Timing event, random (dopamine / Soviet / Commune mode) | タイミングイベントのON/OFF（1,500〜3,500円ごとのランダム発生、残り表示なし） | ON |
 | Voice lines (dopamine / Soviet / Commune mode) | 実車／精算ボイスのON/OFF | ON |
 | Settlement jingle (dopamine / Soviet / Commune mode) | 精算時の到着アナウンス風ジングルのON/OFF | ON |
-| Yen per euro / Yen per pound | €/£換算レート | 173.7 / 207.2 |
+| Yen per euro / Yen per pound / Yen per rouble | €/£/₽換算レート | 173.7 / 207.2 / 1.98 |
 | Pickup fee (Tokyo) | 迎車・予約料金 | 500円 |
 | Colour theme / Screen layout / Renderer | 配色・レイアウト・描画方式 | — |
 | Demo data / Demo drive profile | 停車中にデモ走行で確認する用 | Auto / ON |
@@ -181,7 +186,7 @@ CarPlayが音を送っている間、車はアプリ用音声チャンネルを�
 ## Contributors
 
 - **PierreEmma** — repository owner; direction, requirements, and in-car testing.
-- **Muse (Meta's personal AI agent)** — designed and implemented Taxi Meter (fare engines for Tokyo / Paris / London, Yazaki-style screen, tests, and packaging) under PierreEmma's direction; also the Japanese glyph atlas, CarTV quality preset and TS audio-sync trim, and this consolidation.
+- **Muse (Meta's personal AI agent)** — designed and implemented Taxi Meter (fare engines for Tokyo / Paris / London / Moscow, Yazaki-style screen, tests, and packaging) under PierreEmma's direction; also the Japanese glyph atlas, CarTV quality preset and TS audio-sync trim, and this consolidation.
 - **adivro-hub** — CarTV and `av-cartv-d` (GPL-3.0-or-later), the base of the Japanese-titles CarTV here.
 - **JustAnotherPU** — RideTube and `jap-ridetube-d` (GPL-3.0-or-later), the base of the Japanese-titles RideTube here.
 - **pinguinooo** — the `jap-node22` repo-tree packaging (`native/jap-node22/`), from pinguinooo/idrive7-apps.
@@ -202,11 +207,11 @@ A personal collection of BMW iDrive 7 / 8 (MGU) apps for the [MGU Store](https:/
 
 | App | What it is | Version |
 |---|---|---|
-| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / London fare engines and four faces: a Yazaki TD II-66 replica, a rainbow "dopamine" mode, a deep-red-and-gold "Soviet" mode labelled entirely in Russian (Товарищ lamp, Равный тариф, Лотерея выдачи, and the Soviet anthem opening on sampled orchestra when hired) and a "Commune" mode labelled entirely in French with a tricolore band (Camarade lamp, Tarif égalitaire, Loterie de distribution, Événement d'ordre, and the closing phrase of L'Internationale's refrain when hired) | 0.9.2 |
+| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / London / Moscow fare engines and four faces: a Yazaki TD II-66 replica, a rainbow "dopamine" mode, a deep-red-and-gold "Soviet" mode labelled entirely in Russian (Товарищ lamp, Равный тариф, Лотерея выдачи, and the Soviet anthem opening on sampled orchestra when hired) and a "Commune" mode labelled entirely in French with a tricolore band (Camarade lamp, Tarif égalitaire, Loterie de distribution, Événement d'ordre, and the closing phrase of L'Internationale's refrain when hired) | 0.10.0 |
 | **CarTV — Japanese titles** (`av_cartv`) | CarTV with a Japanese glyph atlas so Japanese Jellyfin titles draw whole | 0.3.5 |
 | **RideTube — Japanese titles** (`jap_ridetube`) | RideTube with the same atlas for Japanese video titles | 0.7.5 |
 
-**Taxi Meter** integrates distance from the vehicle speed signal (read-only) and runs three city meters on the same drive: Tokyo (¥500 first km, +¥100 per 232 m, low-speed time charge, night surcharge, €/£ conversion), Paris (2026 tarifs A/B/C by Paris local time, horokilometric), and London black cab (TfL tariffs from 2026-04-25: £4.40 minimum including the first two 20p units, then 20p per distance/time unit, Tariff 1/2/3 by London local time, Tariff 2 unit size past about six miles). Separate distance and low-speed-time gauges show progress to the next fare step. Pressing pay holds a settlement result panel until vacant.
+**Taxi Meter** integrates distance from the vehicle speed signal (read-only) and runs four city meters on the same drive: Tokyo (¥500 first km, +¥100 per 232 m, low-speed time charge, night surcharge, €/£/₽ conversion), Paris (2026 tarifs A/B/C by Paris local time, horokilometric), London black cab (TfL tariffs from 2026-04-25: £4.40 minimum including the first two 20p units, then 20p per distance/time unit, Tariff 1/2/3 by London local time, Tariff 2 unit size past about six miles), and Moscow (no single official meter tariff, so Yandex Go's published maximum Econom fare, checked 2026-12-31: RUB 189 minimum including the first 1 km and 3 minutes, then RUB 13/km plus RUB 13/min around the clock, demand coefficients not modelled; Russian labels, Moscow time UTC+3). Separate distance and low-speed-time gauges show progress to the next fare step. Pressing pay holds a settlement result panel until vacant.
 
 The dopamine face (default) adds cut-in bands at fare milestones, a three-reel slot machine every 500 yen (777 wins 10% off, capped at 20%, a hyper-chance third-reel respin on a 77x miss), a controller timing event at random fare intervals (1,500-3,500 yen apart, mean 2,500, with no countdown on screen, queued behind any slot spin) (a chain of two or three commands - press / turn right / turn left / tilt up / down / right the iDrive knob - at 1.3 seconds apiece, progress dots on top, 100 yen off for two commands and 200 for three; a wrong input fails the try at once, one easier revival chain on a miss), random voice lines when hired and when paying, screen flashes, synthesized coin/fanfare sounds, and cabin ambient-light cycling through the car's own menu fields. During CarPlay audio the car mutes app audio channels, so sounds are mixed into the CarPlay music itself via the Equalizer DSP service when it is installed. The top-left lamp reads 珍走 instead of 賃走 in this mode. The Soviet and Commune faces keep the same machinery in deep red (the old single communist setting value carries over to Soviet). Soviet is labelled entirely in Russian: Товарищ lamp, Равный тариф fare window, Ожидание / В пути / Выдача buttons, plan-flavoured Russian cut-ins, Лотерея выдачи slot, Событие приказа timing commands ("Жми, товарищ !!"), Детали выдачи settlement, and the Soviet anthem opening phrase (Alexandrov melody out of copyright, no singing), about 9.6 seconds, when hired (no Russian voice lines - the TTS does not speak Russian). Commune is labelled entirely in French with a tricolore band along the top: Camarade lamp, Tarif égalitaire, En attente / En course / Distribution, French cut-ins, Loterie de distribution slot, Événement d'ordre timing commands ("Appuie, camarade !!"), Détail de distribution settlement, French voice lines, and the closing phrase of L'Internationale's refrain ("L'Internationale sera le genre humain"), about 9.3 seconds (De Geyter melody and Pottier words out of copyright, no singing), when hired. Both fanfares are rendered from sampled instruments (GeneralUser GS SoundFont by S. Christian Collins, License v2.0, unrestricted for music creation; only the rendered clips ship, not the font).
 

@@ -7,7 +7,7 @@
  * exactly as the software path draws it.
  *
  *   node tools/preview.js
- *     preview/taxi-{tokyo,paris,london}.png  Yazaki style, three cities
+ *     preview/taxi-{tokyo,paris,london,moscow}.png  Yazaki style, four cities
  *     preview/taxi-dopa.png               dopamine style
  *     preview/taxi-cutin.png              dopamine style, 2,500 yen cut-in
  *     preview/taxi-flash.png              dopamine style, cut-in screen flash
@@ -83,7 +83,7 @@ function runScenario(style, driveSeconds, frames, randomSeq, opts) {
   fakeNow = new Date(2026, 11, 28, 12, 0, 0).getTime();
   var clicks = {}, intervalCb = null, loopFn = null, lastRec = null;
   var settings = {
-    city: 'tokyo', fxEur: 173.7, fxGbp: 207.2, pickupYen: 500,
+    city: 'tokyo', fxEur: 173.7, fxGbp: 207.2, fxRub: 1.98, pickupYen: 500,
     demoProfile: true, theme: 'm_tricolour', layout: 'full',
     renderer: 'auto', demo: 'on', meterStyle: style, ambientLed: false,
     screenFlash: 'on', sound: 'off',
@@ -192,7 +192,8 @@ function runScenario(style, driveSeconds, frames, randomSeq, opts) {
 runScenario('yazaki', 1170, [
   { file: 'taxi-tokyo.png' },
   { file: 'taxi-paris.png', cityClicks: 1 },
-  { file: 'taxi-london.png', cityClicks: 1 }
+  { file: 'taxi-london.png', cityClicks: 1 },
+  { file: 'taxi-moscow.png', cityClicks: 1 }
 ]);
 runScenario('dopa', 1170, [{ file: 'taxi-dopa.png' }]);
 var cs = cutinSecond();
@@ -252,7 +253,8 @@ runScenario('yazaki', 1170, [
  * labels, tricolore band): red faces, the 2,500-yen cut-in band
  * with its ration lottery (timing event off so the slot spins
  * there), and the settlement statement. */
-runScenario('soviet', 1170, [{ file: 'taxi-soviet.png' }]);
+runScenario('soviet', 1170, [{ file: 'taxi-soviet.png' },
+  { file: 'taxi-soviet-moscow.png', cityClicks: 3 }]);
 runScenario('soviet', cs, [
   { file: 'taxi-soviet-slot.png', advanceMs: 600 }
 ], lose.concat(lose, lose, [0.1]), { timingEvent: false });

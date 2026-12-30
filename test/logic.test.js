@@ -55,8 +55,9 @@ trip.pressMain(noon);
 assert.strictEqual(trip.trip.mode, 'kuusha');
 assert.strictEqual(trip.cycleCity(1), 'paris');
 assert.strictEqual(trip.cycleCity(1), 'london');
+assert.strictEqual(trip.cycleCity(1), 'moscow');
 assert.strictEqual(trip.cycleCity(1), 'tokyo');
-assert.strictEqual(trip.cycleCity(-1), 'london');
+assert.strictEqual(trip.cycleCity(-1), 'moscow');
 /* A stored pre-0.9.0 'nyc' city value opens as London. */
 assert.strictEqual(logic.normalizeCity('nyc'), 'london');
 assert.strictEqual(logic.normalizeCity('paris'), 'paris');
@@ -134,6 +135,52 @@ assert.strictEqual(longTrip.longJourney, true);
 assert.ok(Math.abs(longTrip.fareGbp - 30.00) < 0.21,
   'long trip ' + longTrip.fareGbp);
 
+/* Moscow trip: Yandex Go published maximum Econom fare (checked
+ * 2026-12-31): RUB 189 including 1 km / 3 min, then 13/km and
+ * 13/min, around the clock. Same drive (5 km, 19.5 min):
+ * 189 + 4 x 13 + 16.5 x 13 = RUB 455.50. Moscow is UTC+3, so
+ * 09:00 UTC is noon there; the tariff itself has no time bands,
+ * which the night example pins (same fare at 02:00 MSK). */
+var moscowNoonUtc = Date.UTC(2026, 11, 28, 9, 0, 0);
+var mt = logic.createTrip({});
+mt.trip.city = 'moscow';
+mt.press('jissha', moscowNoonUtc);
+var mend = drive(mt, moscowNoonUtc, [[40, 270], [8, 900]]);
+var mv = mt.view(mend);
+assert.ok(Math.abs(mv.fares.moscow - 455.50) < 0.01,
+  'Moscow fare ' + mv.fares.moscow);
+assert.strictEqual(mv.moscowHour, 12);
+assert.strictEqual(mv.moscowMinimum, false);
+assert.ok(mv.converted.RUB > 1600 && mv.converted.RUB < 1750,
+  'yen fare in roubles ' + mv.converted.RUB);
+function moscowFare(startMs, legs) {
+  var m = fare.createMoscowMeter();
+  m.start(startMs);
+  var t = startMs;
+  legs.forEach(function (leg) {
+    for (var i = 0; i <= leg[1]; i++) m.sample(t + i * 1000, leg[0]);
+    t += leg[1] * 1000;
+  });
+  return m.snapshot(t);
+}
+/* Inside the included 1 km / 3 min the minimum holds; parked
+ * past 3 min only the per-minute rate accrues; fast distance
+ * past 1 km accrues both rates. */
+assert.strictEqual(moscowFare(moscowNoonUtc, [[36, 100]]).fareRub, 189,
+  'exactly 1 km in 100 s is still the minimum');
+assert.strictEqual(moscowFare(moscowNoonUtc, [[0, 180]]).fareRub, 189);
+assert.ok(Math.abs(moscowFare(moscowNoonUtc, [[0, 600]]).fareRub
+  - (189 + 7 * 13)) < 0.001, 'parked 10 min');
+assert.ok(Math.abs(moscowFare(moscowNoonUtc, [[36, 200]]).fareRub
+  - (189 + 13 + 20 / 60 * 13)) < 0.01, 'fast 2 km');
+var moscowNight = moscowFare(Date.UTC(2026, 11, 27, 23, 0, 0),
+  [[40, 270], [8, 900]]);
+assert.strictEqual(moscowNight.localHour, 2, '23:00 UTC is 02:00 MSK');
+assert.ok(Math.abs(moscowNight.fareRub - 455.50) < 0.01,
+  'no night band: ' + moscowNight.fareRub);
+assert.strictEqual(fare.moscowLocal(Date.UTC(2026, 6, 6, 21, 0)).hour, 0,
+  'MSK is UTC+3 in summer too');
+
 /* Highway switch stops Tokyo low-speed charging. */
 var ht = logic.createTrip({});
 ht.press('jissha', noon);
@@ -152,6 +199,7 @@ assert.strictEqual(logic.demoSpeed(90), 38);
 assert.strictEqual(logic.fmtYen(2700), '2,700');
 assert.strictEqual(logic.fmtEur(16.79), '16,79');
 assert.strictEqual(logic.fmtGbp(22.6), '22.60');
+assert.strictEqual(logic.fmtRub(1234.6), '1,235');
 assert.strictEqual(logic.fmtClock(1170), '19:30');
 
 /* Dopamine mode: combo steps and milestone cut-ins, once per trip. */
@@ -393,6 +441,7 @@ assert.strictEqual(logic.modeLampLabel('tokyo', true), '珍走');
 assert.strictEqual(logic.modeLampLabel('tokyo', false), '賃走');
 assert.strictEqual(logic.modeLampLabel('paris', true), null);
 assert.strictEqual(logic.modeLampLabel('london', false), null);
+assert.strictEqual(logic.modeLampLabel('moscow', 'soviet'), null);
 
 /* Soviet / Commune modes: Товарищ / Camarade lamps, Russian and
  * French plan-flavoured cut-ins at the same

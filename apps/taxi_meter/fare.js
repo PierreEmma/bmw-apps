@@ -221,24 +221,26 @@ function createMeter(rates) {
 
 // Sub-display conversion. Rates are JPY per unit, configurable in the
 // app settings; defaults are reference rates (EUR/JPY 173.7 from
-// 2026-12-26, GBP/JPY 207.2 from 2026-12-30). The car is usually
+// 2026-12-26, GBP/JPY 207.2 and RUB/JPY 1.98 from 2026-12-30).
+// The car is usually
 // offline, so the meter must not depend on fetching live rates.
-var DEFAULT_FX = { EUR: 173.7, GBP: 207.2 };
+var DEFAULT_FX = { EUR: 173.7, GBP: 207.2, RUB: 1.98 };
 
 function convertYen(fareYen, fx) {
   fx = fx || DEFAULT_FX;
   return {
     EUR: fareYen / fx.EUR,
-    GBP: fareYen / fx.GBP
+    GBP: fareYen / fx.GBP,
+    RUB: fareYen / (fx.RUB || DEFAULT_FX.RUB)
   };
 }
 
 /*
- * Paris and London modes. These run the meter on the local fare rules
+ * Paris, London and Moscow modes. These run the meter on the local fare rules
  * themselves, not on a converted yen fare. Time-of-day rules use the
- * actual local time in Paris / London (computed from UTC with the
- * EU / UK DST rules), so driving in Tokyo at 21:00 shows the Paris
- * early-afternoon tarif and the London tariff for that hour.
+ * actual local time in Paris / London / Moscow (computed from UTC
+ * with the EU / UK DST rules; Moscow is UTC+3 all year), so driving
+ * in Tokyo at 21:00 shows each city's tariff for that hour.
  */
 
 function lastSundayUtcMs(year, monthIndex, hourUtc) {
@@ -258,6 +260,11 @@ function londonLocal(atMs) {
   var dst = atMs >= lastSundayUtcMs(year, 2, 1)
     && atMs < lastSundayUtcMs(year, 9, 1);
   var d = new Date(atMs + (dst ? 1 : 0) * 3600 * 1000);
+  return { hour: d.getUTCHours(), day: d.getUTCDay() };
+}
+
+function moscowLocal(atMs) {
+  var d = new Date(atMs + 3 * 3600 * 1000);
   return { hour: d.getUTCHours(), day: d.getUTCDay() };
 }
 
@@ -419,6 +426,72 @@ function createLondonMeter() {
   return { start: start, sample: sample, snapshot: snapshot };
 }
 
+/*
+ * Moscow has no single official meter tariff for street taxis, so
+ * this uses Yandex Go's published maximum Econom fare for Moscow
+ * (taxi.yandex.ru/moscow/tariff/, tariff page checked 2026-12-31,
+ * then valid to 2026-12-29): minimum RUB 189 including the first
+ * 1 km and 3 minutes, then up to RUB 13 per km and RUB 13 per
+ * minute in the city, around the clock. Demand ("hot hour")
+ * coefficients, pickup fees and partner differences are not
+ * modelled. Distance and time both accrue past the included
+ * allowance, as on the published per-km + per-minute tariff.
+ * Moscow time is UTC+3 all year; the tariff has no time bands,
+ * so the local hour is reported for display only.
+ */
+var MOSCOW_2026 = {
+  minimumRub: 189,
+  includedMeters: 1000,
+  includedSeconds: 180,
+  perKmRub: 13,
+  perMinuteRub: 13
+};
+
+function createMoscowMeter() {
+  var state = null;
+  function start(atMs) {
+    state = {
+      startedAtMs: atMs, lastAtMs: atMs, lastSpeedKmh: null,
+      distanceMeters: 0, elapsedSeconds: 0
+    };
+    return snapshot(atMs);
+  }
+  function sample(atMs, speedKmh, maxGapSeconds) {
+    if (!state) start(atMs);
+    if (typeof speedKmh !== 'number' || !isFinite(speedKmh) || speedKmh < 0) return snapshot(atMs);
+    var gapLimit = (maxGapSeconds == null ? 5 : maxGapSeconds) * 1000;
+    var dtMs = atMs - state.lastAtMs;
+    if (state.lastSpeedKmh != null && dtMs > 0 && dtMs <= gapLimit) {
+      var dtS = dtMs / 1000;
+      var avgKmh = (state.lastSpeedKmh + speedKmh) / 2;
+      state.distanceMeters += avgKmh * 1000 / 3600 * dtS;
+      state.elapsedSeconds += dtS;
+    }
+    state.lastAtMs = atMs;
+    state.lastSpeedKmh = speedKmh;
+    return snapshot(atMs);
+  }
+  function snapshot(atMs) {
+    if (!state) return null;
+    var extraKm = Math.max(0,
+      state.distanceMeters - MOSCOW_2026.includedMeters) / 1000;
+    var extraMin = Math.max(0,
+      state.elapsedSeconds - MOSCOW_2026.includedSeconds) / 60;
+    var fare = MOSCOW_2026.minimumRub
+      + extraKm * MOSCOW_2026.perKmRub
+      + extraMin * MOSCOW_2026.perMinuteRub;
+    return {
+      fareRub: fare,
+      minimumApplied: extraKm === 0 && extraMin === 0,
+      localHour: moscowLocal(atMs).hour,
+      distanceMeters: state.distanceMeters,
+      elapsedSeconds: state.elapsedSeconds,
+      speedKmh: state.lastSpeedKmh
+    };
+  }
+  return { start: start, sample: sample, snapshot: snapshot };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     createMeter: createMeter,
@@ -433,6 +506,9 @@ if (typeof module !== 'undefined' && module.exports) {
     createLondonMeter: createLondonMeter,
     LONDON_2026: LONDON_2026,
     londonTariff: londonTariff,
-    londonLocal: londonLocal
+    londonLocal: londonLocal,
+    createMoscowMeter: createMoscowMeter,
+    MOSCOW_2026: MOSCOW_2026,
+    moscowLocal: moscowLocal
   };
 }

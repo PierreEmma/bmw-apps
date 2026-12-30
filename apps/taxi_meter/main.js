@@ -1,10 +1,10 @@
 'use strict';
 /**
  * Taxi Meter - a Japanese taxi meter (Yazaki TD II-66 style) on the
- * iDrive screen, with Paris and London fare modes.
+ * iDrive screen, with Paris, London and Moscow fare modes.
  *
  * Distance is integrated from the vehicle speed signal
- * (Vehicle2.statusCarSpeed2, read-only via kit/car.js); the three
+ * (Vehicle2.statusCarSpeed2, read-only via kit/car.js); the four
  * city meters run on the same drive at once and the display switches
  * between them. Fare rules live in fare.js, trip state in logic.js.
  *
@@ -71,7 +71,8 @@ mgu.run({
     var trip = logic.createTrip({
       pickupYen: settings.get('pickupYen'),
       fxEur: settings.get('fxEur'),
-      fxGbp: settings.get('fxGbp')
+      fxGbp: settings.get('fxGbp'),
+      fxRub: settings.get('fxRub')
     });
     trip.trip.city = logic.normalizeCity(settings.get('city'));
 
@@ -465,7 +466,7 @@ mgu.run({
       cv.roundRect(x, y, w, h, 16, bg);
       cv.strokeRoundRect(x, y, w, h, 16, dopaBg ? 4 : 2,
         dopaBg ? (lit ? '#ffee00' : COL.white) : COL.creamEdge);
-      if (jp) drawLabel(cv, jp, jp.length > 7 ? 26 : 32,
+      if (jp) drawLabel(cv, jp, jp.length > 10 ? 22 : jp.length > 7 ? 26 : 32,
         x + w / 2, y + h / 2, fg, bg);
       else cv.text(latin, x + w / 2, y + h / 2 + 9, 24, fg,
         { align: 'center', font: 'bold', literal: true });
@@ -473,11 +474,12 @@ mgu.run({
     }
 
     function cityTabs(cv, view, nowMs) {
-      var names = [['tokyo', 'TOKYO'], ['paris', 'PARIS'], ['london', 'LONDON']];
+      var names = [['tokyo', 'TOKYO'], ['paris', 'PARIS'],
+        ['london', 'LONDON'], ['moscow', 'MOSCOW']];
       var x = 48;
       names.forEach(function (n, i) {
         var on = view.city === n[0];
-        var w = n[0] === 'london' ? 170 : 150;
+        var w = n[0] === 'moscow' ? 158 : n[0] === 'london' ? 138 : 118;
         var bg = dopa() ? hueColor(nowMs / 20 + i * 120, on ? 0.5 : 0.3)
           : comm() ? (on ? '#a81218' : '#4a0d10')
           : on ? COL.labelBlue : COL.greyDark;
@@ -485,34 +487,37 @@ mgu.run({
         if ((dopa() || comm()) && on) {
           cv.strokeRoundRect(x, 112, w, 40, 8, 3, comm() ? '#d4af37' : '#ffee00');
         }
-        cv.text(n[1], x + w / 2, 140, 26, on || festive() ? COL.white : COL.dim,
+        cv.text(n[1], x + w / 2, 139, 23, on || festive() ? COL.white : COL.dim,
           { align: 'center', font: 'bold', literal: true });
         (function (city, bx, bw) {
           target(cv, bx, 112, bw, 40, function () { setCity(city); }, 'city-' + city);
         })(n[0], x, w);
-        x += w + 12;
+        x += w + 8;
       });
       if (festive()) {
-        /* combo / level / next cut-in, right of the city tabs */
+        /* combo / level / next slot, right of the four city tabs
+         * (which end at x=604): one right-aligned line, small
+         * enough that the long Russian / French words stay clear
+         * of the MOSCOW tab and the right edge. */
         var comboText = view.combo + T(' Solidarité Nv.', ' Единство ур.', 'コンボ Lv.')
           + view.level;
-        drawLabel(cv, comboText, 26, comm() ? 675 : 680, 132,
-          comm() ? '#ffd76a' : '#ffee00', null);
+        var headText = comboText;
         if (view.fares) {
           /* Next slot spin only. The timing event fires at a
            * random fare and deliberately gets no countdown, so
            * its moment cannot be anticipated. */
           var mark = view.nextSlotMark;
           var rest = mark - view.fares.tokyo;
-          drawLabel(cv, comm()
-            ? T('Loterie ', 'Лотерея ', '')
-              + logic.fmtYen(mark) + ' \u00a5 \u00b7 '
+          headText += comm()
+            ? ' · ' + T('Loterie ', 'Лотерея ', '')
+              + logic.fmtYen(mark) + ' \u00a5 · '
               + T('reste ', 'осталось ', '')
               + logic.fmtYen(rest) + ' \u00a5'
-            : '次スロット' + logic.fmtYen(mark) + '円 残り'
-              + logic.fmtYen(rest) + '円',
-            24, 975, 132, COL.white, null);
+            : ' · 次スロット' + logic.fmtYen(mark) + '円 残り'
+              + logic.fmtYen(rest) + '円';
         }
+        drawLabel(cv, headText, headText.length > 44 ? 20 : 22, 875, 132,
+          comm() ? '#ffd76a' : '#ffee00', null);
       }
       if (view.demo && !festive()) {
         cv.text('DEMO', 1120, 140, 26, COL.gold,
@@ -893,8 +898,9 @@ mgu.run({
       drawLabel(cv, cm ? '\u00a5' : '円', 44, x + 812, y + h - 44,
         dp || cm ? '#ffee00' : COL.white, null);
       drawLabel(cv, '€' + r.converted.EUR.toFixed(2)
-        + '  £' + r.converted.GBP.toFixed(2),
-        28, x + w - 130, y + h - 40, COL.gold, null);
+        + '  £' + r.converted.GBP.toFixed(2)
+        + '  ₽' + logic.fmtRub(r.converted.RUB),
+        24, x + w - 190, y + h - 40, COL.gold, null);
     }
 
     function draw(cv, nowMs) {
@@ -951,12 +957,15 @@ mgu.run({
       /* top row: mode label, next-step bar, status lamp */
       var modeText = city === 'tokyo' ? null
         : city === 'paris' ? 'TARIF ' + view.parisTarif
+        : city === 'moscow' ? 'ЭКОНОМ'
         : 'TARIFF ' + view.londonTariff;
       var modeBg = cm ? '#a81218' : dp ? hueColor(nowMs / 8, 0.5) : COL.labelBlue;
       cv.roundRect(48, 44, 190, 56, 6, modeBg);
       if (dp || cm) cv.strokeRoundRect(48, 44, 190, 56, 6, 3, cm ? '#d4af37' : '#ffee00');
-      if (city === 'tokyo') drawLabel(cv, logic.modeLampLabel(city, style()), 34, 143, 72, COL.white, modeBg);
-      else cv.text(modeText, 143, 84, 32, COL.white,
+      if (city === 'tokyo' || city === 'moscow') {
+        drawLabel(cv, city === 'moscow' ? modeText
+          : logic.modeLampLabel(city, style()), 34, 143, 72, COL.white, modeBg);
+      } else cv.text(modeText, 143, 84, 32, COL.white,
         { align: 'center', font: 'bold', literal: true });
 
       /* Two separate gauges: distance to the next 232 m step
@@ -1017,6 +1026,10 @@ mgu.run({
             : T('Distribution', 'Выдача', ''))
           : view.mode === 'kuusha' ? '空車' : view.mode === 'jissha' ? '実車' : '支払';
         drawLabel(cv, st, 46, 989, 72, COL.white, statusBg);
+      } else if (city === 'moscow') {
+        drawLabel(cv, view.mode === 'kuusha' ? 'СВОБОДЕН'
+          : view.mode === 'jissha' ? 'ЗАНЯТ' : 'ОПЛАТА',
+          40, 989, 72, COL.white, statusBg);
       } else {
         var stLatin = city === 'paris'
           ? (view.mode === 'kuusha' ? 'LIBRE' : view.mode === 'jissha' ? 'EN COURSE' : 'A PAYER')
@@ -1043,35 +1056,38 @@ mgu.run({
       if (view.fares) {
         if (city === 'tokyo') { fareText = logic.fmtYen(view.fares.tokyo); unitJp = cm ? '\u00a5' : '円'; }
         else if (city === 'paris') { fareText = logic.fmtEur(view.fares.paris); unitLatin = '€'; }
+        else if (city === 'moscow') { fareText = logic.fmtRub(view.fares.moscow); unitJp = '₽'; }
         else { fareText = logic.fmtGbp(view.fares.london); unitJp = '£'; }
       } else if (city === 'tokyo') unitJp = cm ? '\u00a5' : '円';
       else if (city === 'paris') unitLatin = '€';
+      else if (city === 'moscow') unitJp = '₽';
       else unitJp = '£';
 
       if (city === 'tokyo') {
         drawLabel(cv, T('Tarif égalitaire', 'Равный тариф', '運賃'),
-          cm ? 30 : 36, cm ? 215 : 130, 252,
+          cm ? 30 : 36, cm ? 215 : 130, 238,
           cm ? '#ffd76a' : '#cfe6ff', '#123863');
-      }
-      else cv.text(city === 'paris' ? 'PRIX' : 'FARE', 76, 264, 34, '#cfe6ff',
+      } else if (city === 'moscow') {
+        drawLabel(cv, 'ЦЕНА', 36, 130, 238, '#cfe6ff', '#123863');
+      } else cv.text(city === 'paris' ? 'PRIX' : 'FARE', 76, 250, 34, '#cfe6ff',
         { font: 'bold', literal: true });
 
       var fareOpts = { align: 'right', font: 'num', literal: true };
       var popAge = nowMs - view.lastFareUpAtMs;
       var popping = (dp || cm) && view.lastFareUpAtMs && popAge < 350;
-      var fareSize = popping ? 168 : 150;
+      var fareSize = popping ? 156 : 140;
       var fareCol = cm ? '#ffd76a'
         : dp ? hueColor(nowMs / 10, 0.65) : COL.white;
       var shakeX = popping ? (popAge % 2 ? -6 : 6) : 0;
       if (dp || cm) { /* offset shadows, arcade style */
-        cv.text(fareText, 984 + shakeX, 310, fareSize,
+        cv.text(fareText, 984 + shakeX, 292, fareSize,
           cm ? '#a81218' : '#ff004c', fareOpts);
-        cv.text(fareText, 976 + shakeX, 302, fareSize,
+        cv.text(fareText, 976 + shakeX, 284, fareSize,
           cm ? '#7a5200' : '#00cfff', fareOpts);
       }
-      cv.text(fareText, 980 + shakeX, 306, fareSize, fareCol, fareOpts);
-      if (unitJp) drawLabel(cv, unitJp, 52, 1040, 278, fareCol, '#123863');
-      else cv.text(unitLatin, 1006, 306, 64, fareCol, { font: 'bold', literal: true });
+      cv.text(fareText, 980 + shakeX, 288, fareSize, fareCol, fareOpts);
+      if (unitJp) drawLabel(cv, unitJp, 52, 1040, 264, fareCol, '#123863');
+      else cv.text(unitLatin, 1006, 292, 64, fareCol, { font: 'bold', literal: true });
 
       var discountParts = [];
       if (view.slotDiscountYen > 0) {
@@ -1083,8 +1099,17 @@ mgu.run({
           + logic.fmtYen(view.timingDiscountYen) + (cm ? ' \u00a5' : '円'));
       }
       if (discountParts.length) {
-        drawLabel(cv, discountParts.join('  '), 32, 590, 322,
-          COL.gold, null);
+        /* Dedicated strip along the fare window's bottom edge,
+         * below the fare digits (baseline 292), so the discount
+         * text can never sit on the fare or the window border -
+         * even with both discounts and the long Russian / French
+         * labels, which shrink to fit the strip. */
+        var dText = discountParts.join('   ');
+        var dSize = dText.length > 42 ? 23 : dText.length > 30 ? 26 : 30;
+        cv.alpha(0.55);
+        cv.roundRect(64, 310, 1052, 26, 8, '#000000');
+        cv.alpha(1);
+        drawLabel(cv, dText, dSize, 590, 323, COL.gold, null);
       }
 
       /* sub row: the other cities, distance, time, speed */
@@ -1092,25 +1117,34 @@ mgu.run({
       if (view.fares) {
         if (city === 'tokyo') {
           sub = '€' + view.converted.EUR.toFixed(2)
-            + '  £' + view.converted.GBP.toFixed(2)
-            + '  Paris €' + logic.fmtEur(view.fares.paris)
-            + '  London £' + logic.fmtGbp(view.fares.london);
+            + ' £' + view.converted.GBP.toFixed(2)
+            + ' ₽' + logic.fmtRub(view.converted.RUB)
+            + ' · Paris €' + logic.fmtEur(view.fares.paris)
+            + ' · London £' + logic.fmtGbp(view.fares.london)
+            + ' · Moscow ₽' + logic.fmtRub(view.fares.moscow);
         } else if (city === 'paris') {
           sub = 'Tokyo ' + logic.fmtYen(view.fares.tokyo) + ' yen'
-            + '   London £' + logic.fmtGbp(view.fares.london)
-            + (view.parisMinimum ? '   minimum 8,00 €' : '');
+            + ' · London £' + logic.fmtGbp(view.fares.london)
+            + ' · Moscow ₽' + logic.fmtRub(view.fares.moscow)
+            + (view.parisMinimum ? ' · min. 8,00 €' : '');
+        } else if (city === 'moscow') {
+          sub = 'Tokyo ' + logic.fmtYen(view.fares.tokyo) + ' yen'
+            + ' · Paris €' + logic.fmtEur(view.fares.paris)
+            + ' · London £' + logic.fmtGbp(view.fares.london)
+            + (view.moscowMinimum ? ' · минимум 189 ₽' : '');
         } else {
           sub = 'Tokyo ' + logic.fmtYen(view.fares.tokyo) + ' yen'
-            + '   Paris €' + logic.fmtEur(view.fares.paris)
-            + (view.londonLong ? '   over 6 miles' : '');
+            + ' · Paris €' + logic.fmtEur(view.fares.paris)
+            + ' · Moscow ₽' + logic.fmtRub(view.fares.moscow)
+            + (view.londonLong ? ' · over 6 miles' : '');
         }
       }
-      cv.text(sub, 48, 378, 27, COL.gold,
+      cv.text(sub, 48, 378, 22, COL.gold,
         { font: 'japanese', literal: true });
       var tripText = (view.distanceMeters / 1000).toFixed(2) + ' km · '
         + logic.fmtClock(view.elapsedSeconds) + ' · '
         + (view.speedKmh == null ? '--' : Math.round(view.speedKmh)) + ' km/h';
-      cv.text(tripText, 1132, 378, 27, COL.dim,
+      cv.text(tripText, 1132, 378, 24, COL.dim,
         { align: 'right', font: 'bold', literal: true });
 
       /* bottom row */
@@ -1141,6 +1175,15 @@ mgu.run({
           { latin: 'Reserv.', lit: view.toggles.parisResa },
           { latin: 'Suppl.', lit: view.toggles.parisSupp }
         ];
+      } else if (city === 'moscow') {
+        bottoms = [
+          { jp: 'Эконом', lit: true },
+          { jp: 'Мин. 189 ₽', lit: view.moscowMinimum },
+          { jp: '13 ₽/км', lit: false },
+          { jp: '13 ₽/мин', lit: false },
+          { jp: '1 км / 3 мин', lit: view.moscowMinimum },
+          { jp: 'МСК ' + view.moscowHour + ':00', lit: false }
+        ];
       } else {
         bottoms = [
           { jp: 'Tariff 1', lit: view.londonTariff === 1 },
@@ -1165,10 +1208,11 @@ mgu.run({
 
       /* right side: the physical buttons */
       var sx = 1172, sw = 400, sh = 104, sgap = 16;
-      var sideLatin = city === 'tokyo' ? null : {
+      var sideLatin = city === 'tokyo' || city === 'moscow' ? null : {
         paris: ['LIBRE', 'EN COURSE', 'A PAYER', 'AUTOROUTE'],
         london: ['FOR HIRE', 'HIRED', 'PAY', 'MOTORWAY']
       }[city];
+      var sideMoscow = ['СВОБОДЕН', 'ЗАНЯТ', 'ОПЛАТА', 'ТРАССА'];
       var sideJp = cm ? [T('En attente', 'Ожидание', ''), T('En course', 'В пути', ''),
           T('Distribution', 'Выдача', ''), T('Autoroute', 'Трасса', '')]
         : ['空車', '実車', '支払', '高速'];
@@ -1182,7 +1226,8 @@ mgu.run({
       var actions = ['kuusha', 'jissha', 'shiharai', 'kousoku'];
       actions.forEach(function (action, i) {
         sideButton(cv, sx, 28 + i * (sh + sgap), sw, sh,
-          city === 'tokyo' ? sideJp[i] : null,
+          city === 'moscow' ? sideMoscow[i]
+            : city === 'tokyo' ? sideJp[i] : null,
           sideLatin ? sideLatin[i] : null,
           sideBg[i],
           (action === 'kousoku' && view.highway)

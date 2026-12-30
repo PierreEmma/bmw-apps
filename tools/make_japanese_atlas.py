@@ -35,6 +35,10 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'kit' / 'runtime' / 'fonts' / 'japanese.json'
 FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
 FONT_INDEX = 0  # JP face in the TTC (index 2 is SC)
+# Noto Sans CJK has no rouble sign (it bakes as .notdef tofu), so
+# the Moscow fare's ₽ (and the per-km slash) come from Noto Sans.
+ALT_FONT = '/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf'
+ALT_CHARS = '₽/'
 
 # Every character main.js draws as a Japanese label, plus the '?'
 # fallback fonts.js/record.js use for a missing glyph.
@@ -66,13 +70,16 @@ CHARS = ('賃走運空車実支払高速早朝割障予約経由地迎円東京�
          'àâçéèêîôùûÀÂÇÉÈÊÎÔÙÛ¥£€·\''
          # Soviet face labels are Russian: Cyrillic alphabet
          'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ'
-         'абвгдеёжзийклмнопрстуфхцчшщъыьэюя')
+         'абвгдеёжзийклмнопрстуфхцчшщъыьэюя'
+         # Moscow fare: rouble sign and slash for per-km labels
+         '₽/')
 SIZES = (24, 26, 32, 36, 46, 52, 64)
 ATLAS_W = 1024
 
 
 def bake(size):
     font = ImageFont.truetype(FONT, size, index=FONT_INDEX)
+    alt_font = ImageFont.truetype(ALT_FONT, size)
     ascent, descent = font.getmetrics()
     # One row per size is plenty for ~30 glyphs; keep cells on a grid
     # of size x size like the full Japanese atlas does for kanji.
@@ -91,7 +98,8 @@ def bake(size):
         # anchor 'ls': left edge on the baseline, which sits
         # 0.875em below the cell top (bearingY below).
         ImageDraw.Draw(img).text((0, round(size * 0.875)), ch,
-                                 font=font, fill=255, anchor='ls')
+                                 font=alt_font if ch in ALT_CHARS else font,
+                                 fill=255, anchor='ls')
         raw = img.tobytes()
         for ry in range(cell):
             dst = (y + ry) * ATLAS_W + x
@@ -99,7 +107,7 @@ def bake(size):
         # [x, y, w, h, bearingX, bearingY, advance]: the em box sits
         # 0.875em above the baseline, as in the full Japanese atlas.
         glyphs[ord(ch)] = [x, y, cell, cell, 0, -round(size * 0.875),
-                           float(font.getlength(ch))]
+                           float((alt_font if ch in ALT_CHARS else font).getlength(ch))]
     return {
         'size': size,
         'ascent': ascent,

@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Trip state for the taxi meter: one drive, three city meters running
+ * Trip state for the taxi meter: one drive, four city meters running
  * at once. Pure logic (no kit / car APIs) so it can be unit-tested on
  * a PC; main.js feeds it speed samples and draws what it returns.
  * Node 8 compatible.
@@ -9,7 +9,7 @@ var fare = require('./fare');
 var slot = require('./slot');
 var timing = require('./timing');
 
-var CITIES = ['tokyo', 'paris', 'london'];
+var CITIES = ['tokyo', 'paris', 'london', 'moscow'];
 
 /* Old setting values carry over: the third city was NYC before
  * 0.9.0, so a stored 'nyc' opens as London instead of breaking. */
@@ -128,6 +128,7 @@ function fmtYen(n) {
 }
 function fmtEur(n) { return n.toFixed(2).replace('.', ','); }
 function fmtGbp(n) { return n.toFixed(2); }
+function fmtRub(n) { return fmtYen(n); }
 function fmtClock(seconds) {
   var s = Math.floor(seconds);
   var m = Math.floor(s / 60);
@@ -136,7 +137,7 @@ function fmtClock(seconds) {
 }
 
 /*
- * opts: { pickupYen, fxEur, fxGbp, random, timingRandom, slotWinChance }
+ * opts: { pickupYen, fxEur, fxGbp, fxRub, random, timingRandom, slotWinChance }
  * The cut-in slot machine is off until setSlotEnabled(true) (main.js
  * ties it to dopamine mode + its setting); random is injectable so
  * tests can force wins and losses.
@@ -147,7 +148,8 @@ function createTrip(opts) {
   var pickupYen = opts.pickupYen == null ? 500 : opts.pickupYen;
   var fx = {
     EUR: opts.fxEur || fare.DEFAULT_FX.EUR,
-    GBP: opts.fxGbp || fare.DEFAULT_FX.GBP
+    GBP: opts.fxGbp || fare.DEFAULT_FX.GBP,
+    RUB: opts.fxRub || fare.DEFAULT_FX.RUB
   };
 
   var random = opts.random || function () { return Math.random(); };
@@ -223,11 +225,13 @@ function createTrip(opts) {
     meters = {
       tokyo: fare.createMeter(),
       paris: fare.createParisMeter(),
-      london: fare.createLondonMeter()
+      london: fare.createLondonMeter(),
+      moscow: fare.createMoscowMeter()
     };
     meters.tokyo.start(nowMs);
     meters.paris.start(nowMs);
     meters.london.start(nowMs);
+    meters.moscow.start(nowMs);
     meters.tokyo.setTimeChargeEnabled(!trip.highway);
     trip.startedAtMs = nowMs;
     trip.paidAtMs = 0;
@@ -308,6 +312,7 @@ function createTrip(opts) {
     meters.tokyo.sample(nowMs, speedKmh);
     meters.paris.sample(nowMs, speedKmh);
     meters.london.sample(nowMs, speedKmh);
+    meters.moscow.sample(nowMs, speedKmh);
   }
 
   function snapshots(nowMs) {
@@ -315,7 +320,8 @@ function createTrip(opts) {
     return {
       tokyo: meters.tokyo.snapshot(nowMs),
       paris: meters.paris.snapshot(nowMs),
-      london: meters.london.snapshot(nowMs)
+      london: meters.london.snapshot(nowMs),
+      moscow: meters.moscow.snapshot(nowMs)
     };
   }
 
@@ -337,7 +343,8 @@ function createTrip(opts) {
     var paris = s.paris.fareEur
       + (trip.parisResa ? 4.00 : 0)
       + (trip.parisSupp ? 5.50 : 0);
-    return { tokyo: tokyo, paris: paris, london: s.london.fareGbp, snap: s };
+    return { tokyo: tokyo, paris: paris, london: s.london.fareGbp,
+      moscow: s.moscow.fareRub, snap: s };
   }
 
   /*
@@ -361,7 +368,16 @@ function createTrip(opts) {
       if (s.paris.minimumApplied) return s.paris.accruedEur / 8;
       return s.paris.fareEur - Math.floor(s.paris.fareEur);
     }
-    return s.london.unitFraction - Math.floor(s.london.unitFraction);
+    if (trip.city === 'london') {
+      return s.london.unitFraction - Math.floor(s.london.unitFraction);
+    }
+    /* Moscow: progress through the included 1 km / 3 min, then
+     * the fractional rouble. */
+    if (s.moscow.minimumApplied) {
+      return Math.max(s.moscow.distanceMeters / 1000,
+        s.moscow.elapsedSeconds / 180);
+    }
+    return s.moscow.fareRub - Math.floor(s.moscow.fareRub);
   }
 
   /*
@@ -562,7 +578,8 @@ function createTrip(opts) {
       finalYen: f.tokyo,
       converted: fare.convertYen(f.tokyo, fx),
       parisEur: f.paris,
-      londonGbp: f.london
+      londonGbp: f.london,
+      moscowRub: f.moscow
     };
   }
 
@@ -610,6 +627,8 @@ function createTrip(opts) {
       parisMinimum: f ? f.snap.paris.minimumApplied : false,
       londonTariff: fare.londonTariff(nowMs),
       londonLong: f ? f.snap.london.longJourney : false,
+      moscowHour: fare.moscowLocal(nowMs).hour,
+      moscowMinimum: f ? f.snap.moscow.minimumApplied : false,
       toggles: {
         shogai: trip.shogai, yoyaku: trip.yoyaku, geisha: trip.geisha,
         keiyuchi: trip.keiyuchi,
@@ -675,6 +694,7 @@ module.exports = {
   fmtYen: fmtYen,
   fmtEur: fmtEur,
   fmtGbp: fmtGbp,
+  fmtRub: fmtRub,
   normalizeCity: normalizeCity,
   fmtClock: fmtClock
 };

@@ -1,5 +1,5 @@
 {
-  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / London fares, separate distance and low-speed-time gauges, plus dopamine and communist modes (rainbow cut-ins, or two deep-red faces, Soviet (Russian labels, Soviet anthem opening on sampled orchestra when hired) and Commune (French labels, tricolore band, closing phrase of L'Internationale's refrain when hired), each with a ration lottery) with fare cut-ins, a slot machine every 500 yen (hyper chance third-reel respin on a 77x miss) that can discount the fare, a controller timing event at random fare intervals (1,500-3,500 yen apart, no countdown, queued behind any slot spin) (a chain of two or three commands - press / turn right / turn left / tilt up / down / right the iDrive knob - at 1.3 seconds apiece; a wrong input fails the try at once, an easier revival chain on a miss) for 100 or 200 yen off, random voice lines when hired, an airline-style arrival jingle at settlement, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present), cabin ambient-light cycling and a settlement result screen",
+  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / London / Moscow fares, separate distance and low-speed-time gauges, plus dopamine and communist modes (rainbow cut-ins, or two deep-red faces, Soviet (Russian labels, Soviet anthem opening on sampled orchestra when hired) and Commune (French labels, tricolore band, closing phrase of L'Internationale's refrain when hired), each with a ration lottery) with fare cut-ins, a slot machine every 500 yen (hyper chance third-reel respin on a 77x miss) that can discount the fare, a controller timing event at random fare intervals (1,500-3,500 yen apart, no countdown, queued behind any slot spin) (a chain of two or three commands - press / turn right / turn left / tilt up / down / right the iDrive knob - at 1.3 seconds apiece; a wrong input fails the try at once, an easier revival chain on a miss) for 100 or 200 yen off, random voice lines when hired, an airline-style arrival jingle at settlement, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present), cabin ambient-light cycling and a settlement result screen",
   "id": "taxi_meter",
   "loggingId": "OA9E",
   "mguHmi": [
@@ -52,6 +52,10 @@
         [
           "london",
           "London (pound)"
+        ],
+        [
+          "moscow",
+          "Moscow (rouble)"
         ]
       ],
       "type": "choice"
@@ -214,6 +218,24 @@
       "unit": "JPY"
     },
     {
+      "default": 1.98,
+      "key": "fxRub",
+      "label": "Yen per rouble (sub-display)",
+      "steps": [
+        1.5,
+        1.7,
+        1.8,
+        1.9,
+        1.98,
+        2.0,
+        2.1,
+        2.2,
+        2.5
+      ],
+      "type": "number",
+      "unit": "JPY"
+    },
+    {
       "default": 500,
       "key": "pickupYen",
       "label": "Pickup fee (Tokyo)",
@@ -354,5 +376,5 @@
   },
   "title": "Taxi Meter",
   "vendor": "custom",
-  "version": "0.9.2"
+  "version": "0.10.0"
 }
