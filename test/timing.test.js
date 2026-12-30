@@ -120,28 +120,99 @@ ev = timing.create(2500, 'press', 0);
 assert.strictEqual(ev.input({ press: true }, timing.WINDOW_MS + 1),
   'missed');
 
-/* A run: miss -> revival banner -> fresh command -> success. */
-var seq = [0, 0.25]; // press, then right
+/* Chain shape: two commands usually, three on the rarer draw;
+ * never the same command twice in a row; reward follows length. */
+assert.strictEqual(timing.pickCount(function () { return 0; }), 3);
+assert.strictEqual(timing.pickCount(function () { return 0.29; }), 3);
+assert.strictEqual(timing.pickCount(function () { return 0.3; }), 2);
+assert.strictEqual(timing.pickCount(function () { return 0.99; }), 2);
+assert.strictEqual(timing.rewardFor(2), 100);
+assert.strictEqual(timing.rewardFor(3), 200);
+assert.strictEqual(timing.WINDOW_MS, 1300);
+assert.strictEqual(timing.REVIVAL_WINDOW_MS, 1500);
+for (var trial = 0; trial < 200; trial++) {
+  var chain = timing.pickSequence(Math.random, 3);
+  assert.strictEqual(chain.length, 3);
+  assert.notStrictEqual(chain[0], chain[1]);
+  assert.notStrictEqual(chain[1], chain[2]);
+  chain.forEach(function (c) {
+    assert.ok(timing.COMMANDS.indexOf(c) >= 0, c);
+  });
+}
+/* Deterministic chain: count draw first, then one draw per
+ * command from the pool without the previous command. */
+var seqC = [0.9, 0, 0.25]; // count 2, press, then left
+var runC = timing.createRun(2500, function () {
+  return seqC.length ? seqC.shift() : 0.5;
+}, 0);
+assert.deepStrictEqual(runC.commands, ['press', 'left']);
+assert.strictEqual(runC.rewardYen, 100);
+assert.strictEqual(runC.stepIndex, 0);
+
+/* A two-command chain: clearing the first returns 'step' and
+ * puts the next command up with a fresh clock (grace included,
+ * so the tail of the first action cannot fail it); clearing
+ * the second succeeds. */
+assert.strictEqual(runC.input({ press: true }, 500), 'step');
+assert.strictEqual(runC.stepIndex, 1);
+assert.strictEqual(runC.current.command, 'left');
+assert.strictEqual(runC.input({ clicks: 3 }, 500 + 100), null);
+assert.strictEqual(runC.phase, 'waiting');
+assert.strictEqual(runC.input({ clicks: -2 }, 500 + 900), 'success');
+assert.ok(runC.done(500 + 900 + timing.RESULT_MS));
+
+/* A three-command chain pays 200; a wrong input on the last
+ * command still fails the whole try into the revival, whose
+ * chain is one shorter (two) at the slower revival window. */
+var seq3 = [0, 0, 0.25, 0.55]; // count 3: press, left, tiltUp
+var run3 = timing.createRun(5000, function () {
+  return seq3.length ? seq3.shift() : 0.5;
+}, 0);
+assert.deepStrictEqual(run3.commands, ['press', 'left', 'tiltUp']);
+assert.strictEqual(run3.rewardYen, 200);
+assert.strictEqual(run3.input({ press: true }, 400), 'step');
+assert.strictEqual(run3.input({ clicks: -2 }, 900), 'step');
+assert.strictEqual(run3.current.command, 'tiltUp');
+assert.strictEqual(run3.input({ tilt: 'S' }, 1400), 'revival');
+assert.strictEqual(run3.poll(1400 + timing.REVIVAL_BANNER_MS),
+  'revivalStart');
+assert.strictEqual(run3.tryIndex, 1);
+assert.strictEqual(run3.commands.length, 2);
+assert.strictEqual(run3.rewardYen, 100);
+assert.strictEqual(run3.current.windowMs, timing.REVIVAL_WINDOW_MS);
+
+/* Per-command timeout: the second command gets its own clock
+ * from when it appears, and letting it lapse fails the try. */
+var seqT = [0.9, 0, 0.25];
+var runT = timing.createRun(2500, function () {
+  return seqT.length ? seqT.shift() : 0.5;
+}, 0);
+assert.strictEqual(runT.input({ press: true }, 1200), 'step');
+assert.strictEqual(runT.poll(1200 + timing.WINDOW_MS), null);
+assert.strictEqual(runT.poll(1200 + timing.WINDOW_MS + 1), 'revival');
+
+/* A run: miss -> revival banner -> fresh chain -> success.
+ * The revival of a two-command chain stays two commands. */
+var seq = [0.9, 0, 0.25, 0.25, 0]; // press,left then right,press
 var run = timing.createRun(2500, function () {
   return seq.length ? seq.shift() : 0;
 }, 1000);
-assert.strictEqual(run.current.command, 'press');
+assert.deepStrictEqual(run.commands, ['press', 'left']);
 assert.strictEqual(run.tryIndex, 0);
 assert.strictEqual(run.poll(1000 + timing.WINDOW_MS + 1), 'revival');
 assert.strictEqual(run.phase, 'revival');
 assert.strictEqual(run.input({ press: true }, 6000), null);
-assert.strictEqual(
-  run.poll(1000 + timing.WINDOW_MS + 1 + timing.REVIVAL_BANNER_MS),
-  'revivalStart');
-assert.strictEqual(run.tryIndex, 1);
-assert.strictEqual(run.current.command, 'right');
-assert.strictEqual(run.current.windowMs, timing.REVIVAL_WINDOW_MS);
 var t2 = 1000 + timing.WINDOW_MS + 1 + timing.REVIVAL_BANNER_MS;
-assert.strictEqual(run.input({ clicks: 2 }, t2 + 500), 'success');
-assert.ok(run.done(t2 + 500 + timing.RESULT_MS));
+assert.strictEqual(run.poll(t2), 'revivalStart');
+assert.strictEqual(run.tryIndex, 1);
+assert.deepStrictEqual(run.commands, ['right', 'press']);
+assert.strictEqual(run.current.windowMs, timing.REVIVAL_WINDOW_MS);
+assert.strictEqual(run.input({ clicks: 2 }, t2 + 500), 'step');
+assert.strictEqual(run.input({ press: true }, t2 + 1000), 'success');
+assert.ok(run.done(t2 + 1000 + timing.RESULT_MS));
 
 /* A run missed twice ends missed, no third try. */
-run = timing.createRun(7500, function () { return 0; }, 0);
+run = timing.createRun(7500, function () { return 0.9; }, 0);
 assert.strictEqual(run.poll(timing.WINDOW_MS + 1), 'revival');
 var t3 = timing.WINDOW_MS + 1 + timing.REVIVAL_BANNER_MS;
 assert.strictEqual(run.poll(t3), 'revivalStart');
@@ -149,25 +220,19 @@ assert.strictEqual(run.poll(t3 + timing.REVIVAL_WINDOW_MS + 1), 'missed');
 assert.strictEqual(run.phase, 'missed');
 assert.ok(run.done(t3 + timing.REVIVAL_WINDOW_MS + 1 + timing.RESULT_MS));
 
-/* First-try success skips the revival entirely. */
-run = timing.createRun(2500, function () { return 0.4; }, 0);
-assert.strictEqual(run.current.command, 'left');
-assert.strictEqual(run.input({ clicks: -2 }, 900), 'success');
-
 /* A wrong input fails the first try into the revival, and the
- * same strict rule applies on the revival try: a second wrong
+ * same strict rule applies on the revival chain: a second wrong
  * input ends the run missed. */
-var seq2 = [0.25, 0.55]; // right, then tiltUp
+var seq2 = [0.9, 0.25, 0.55, 0.55, 0]; // right,tiltUp then tiltUp,press
 run = timing.createRun(2500, function () {
   return seq2.length ? seq2.shift() : 0;
 }, 0);
-assert.strictEqual(run.current.command, 'right');
+assert.deepStrictEqual(run.commands, ['right', 'tiltUp']);
 assert.strictEqual(run.input({ clicks: -1 }, 500), 'revival');
 assert.strictEqual(run.phase, 'revival');
-assert.strictEqual(run.poll(500 + timing.REVIVAL_BANNER_MS),
-  'revivalStart');
-assert.strictEqual(run.current.command, 'tiltUp');
 var t4 = 500 + timing.REVIVAL_BANNER_MS;
+assert.strictEqual(run.poll(t4), 'revivalStart');
+assert.deepStrictEqual(run.commands, ['tiltUp', 'press']);
 assert.strictEqual(run.input({ tilt: 'E' }, t4 + 500), 'missed');
 assert.strictEqual(run.phase, 'missed');
 assert.ok(run.done(t4 + 500 + timing.RESULT_MS));
@@ -236,17 +301,20 @@ assert.strictEqual(v2.nextSlotMark, 3000);
 /* Banking a success takes the reward off, in its own pot, and
  * the result panel counts it. */
 var before = trip.view(noon + 1800 * 1000).fares.tokyo;
-assert.strictEqual(trip.bankTimingSuccess(), timing.REWARD_YEN);
+assert.strictEqual(trip.bankTimingSuccess(timing.REWARD_THREE_YEN),
+  timing.REWARD_THREE_YEN);
 var vAfter = trip.view(noon + 1800 * 1000);
-assert.strictEqual(vAfter.fares.tokyo, before - timing.REWARD_YEN);
-assert.strictEqual(vAfter.timingDiscountYen, timing.REWARD_YEN);
+assert.strictEqual(vAfter.fares.tokyo,
+  before - timing.REWARD_THREE_YEN);
+assert.strictEqual(vAfter.timingDiscountYen,
+  timing.REWARD_THREE_YEN);
 assert.strictEqual(vAfter.timingWins, 1);
 trip.press('shiharai', noon + 1800 * 1000);
 var res = trip.result(noon + 1800 * 1000);
 assert.strictEqual(res.timingWins, 1);
 assert.strictEqual(res.timingEvents, 1);
-assert.strictEqual(res.timingDiscountYen, timing.REWARD_YEN);
-assert.strictEqual(res.finalYen, before - timing.REWARD_YEN);
+assert.strictEqual(res.timingDiscountYen, timing.REWARD_THREE_YEN);
+assert.strictEqual(res.finalYen, before - timing.REWARD_THREE_YEN);
 
 /* Timing off: the 2,500-yen slot spin (with its revival) is back,
  * and no timing event fires. */

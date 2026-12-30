@@ -73,8 +73,8 @@ var SLOT_STEP_YEN = 500;
 var REVIVAL_STEP_YEN = 2500;
 /* Timing event at the 2,500 yen marks, replacing the slot spin
  * there (the 500-yen spins in between stay): after the cut-in
- * band, one controller command (press / turn right / turn left)
- * inside a few seconds banks timing.REWARD_YEN off, in its own
+ * band, a chain of two or three controller commands (press /
+ * turn / tilt) at 1.3 s apiece banks its reward off, in its own
  * pot beside the slot discount; a miss earns one revival try,
  * the revival chance moved over from the slot. Off until
  * setTimingEnabled(true) (main.js ties it to dopamine mode + its
@@ -474,12 +474,15 @@ function createTrip(opts) {
     return events;
   }
 
-  /* A timing event succeeded: bank the reward. Returns the yen
-   * taken off (the whole reward; the fare floor is in fares()). */
-  function bankTimingSuccess() {
+  /* A timing event succeeded: bank the chain's reward (100 yen
+   * for two commands, 200 for three; main.js passes the run's
+   * rewardYen). Returns the yen taken off (the whole reward;
+   * the fare floor is in fares()). */
+  function bankTimingSuccess(rewardYen) {
+    var yen = rewardYen > 0 ? rewardYen : timing.REWARD_YEN;
     timingWins += 1;
-    timingDiscountYen += timing.REWARD_YEN;
-    return timing.REWARD_YEN;
+    timingDiscountYen += yen;
+    return yen;
   }
 
   /* The next 500-yen slot mark above the displayed fare. Timing

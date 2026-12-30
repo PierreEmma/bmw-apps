@@ -238,8 +238,13 @@ mgu.run({
     }
     function onTimingPhase(phase, nowMs) {
       if (!phase || !festive()) return;
-      if (phase === 'success') {
-        trip.bankTimingSuccess();
+      if (phase === 'step') {
+        /* One command of the chain cleared: a short alert for
+         * the next command now on screen. */
+        ambient.flash(9);
+        sound.timing('alert', soundLevel());
+      } else if (phase === 'success') {
+        trip.bankTimingSuccess(timingRun ? timingRun.rewardYen : 0);
         winFlashAtMs = nowMs;
         ambient.flash(5);
         sound.timing('win', soundLevel());
@@ -702,7 +707,8 @@ mgu.run({
     }
 
     /* Timing-event panel, same footprint as the slot machine:
-     * one big controller command, a shrinking time gauge, the
+     * the current command big, dots for the chain's progress,
+     * a shrinking per-command time gauge, the
      * fare kept small at the top and the physical buttons on the
      * right left visible. A dummy target absorbs taps; knob
      * presses are absorbed in pressMeter / cycle / bottom row. */
@@ -732,6 +738,31 @@ mgu.run({
         drawLabel(cv, logic.fmtYen(view.fares.tokyo) + (comm() ? ' \u00a5' : '円'), 40,
           px + pw - 150, py + 42, '#ffffff', bg);
       }
+      /* Chain progress dots under the title: cleared commands
+       * filled gold, the one on screen blinking, the rest dim
+       * rings. Shown while waiting and on the success banner. */
+      if (phase === 'waiting' || phase === 'success') {
+        var nDots = run.commands.length;
+        var dotGap = 64, dotR = 17;
+        var dotX = px + pw / 2 - (nDots - 1) * dotGap / 2;
+        for (var di = 0; di < nDots; di++) {
+          var dx = dotX + di * dotGap, dy = py + 108;
+          if (phase === 'success' || di < run.stepIndex) {
+            cv.roundRect(dx - dotR, dy - dotR, dotR * 2, dotR * 2,
+              dotR, '#ffd700');
+          } else if (di === run.stepIndex) {
+            var dotBlink = Math.floor(nowMs / 220) % 2;
+            cv.roundRect(dx - dotR, dy - dotR, dotR * 2, dotR * 2,
+              dotR, dotBlink ? '#ffee00' : '#ffffff');
+            cv.strokeRoundRect(dx - dotR - 6, dy - dotR - 6,
+              (dotR + 6) * 2, (dotR + 6) * 2, dotR + 6, 4,
+              cm ? '#d4af37' : '#ff00c8');
+          } else {
+            cv.strokeRoundRect(dx - dotR, dy - dotR, dotR * 2,
+              dotR * 2, dotR, 5, '#8a8f98');
+          }
+        }
+      }
       var cy = py + 220;
       if (phase === 'revival') {
         drawLabel(cv, T('Mission échouée…', 'Задание провалено…', '残念…'), 44, px + pw / 2, cy - 88,
@@ -742,7 +773,7 @@ mgu.run({
           '#ffffff', bg);
       } else if (phase === 'success') {
         drawLabel(cv, (T('Mission accomplie !! -', 'Задание выполнено !! -', '成功!! -'))
-          + logic.fmtYen(timingMod.REWARD_YEN) + (cm ? ' \u00a5' : '円'),
+          + logic.fmtYen(run.rewardYen) + (cm ? ' \u00a5' : '円'),
           84, px + pw / 2, cy, '#ffd700', bg);
       } else if (phase === 'missed') {
         drawLabel(cv, T('Mission échouée…', 'Задание провалено…', '残念…'), 72, px + pw / 2, cy, '#ffffff', bg);

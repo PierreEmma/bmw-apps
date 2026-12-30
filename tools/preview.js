@@ -17,6 +17,7 @@
  *     preview/taxi-slot-win.png           revival spin stopped on 777
  *     preview/taxi-slot-discount.png      fare after the slot discount
  *     preview/taxi-timing.png             timing event at 2,500 yen
+ *     preview/taxi-timing-step.png        timing chain, second command
  *     preview/taxi-timing-success.png     timing event succeeded
  *     preview/taxi-timing-tilt.png        timing event, tilt command
  *     preview/taxi-result.png             settlement result (dopamine)
@@ -195,10 +196,12 @@ runScenario('dopa', cs, [
   { timingEvent: false });
 
 /* Timing event at 2,500: the slot rests there, the cut-in band
- * shows alone (1.6 s), then the command appears. Random: losing
- * spins at 1,000 / 1,500 / 2,000, then 0.25 picks "turn right";
- * two clockwise knob clicks succeed. A second run picks the
- * tilt-up command (0.55) and tilts north. */
+ * shows alone (1.6 s), then the command chain appears. Random:
+ * losing spins at 1,000 / 1,500 / 2,000, then a three-command
+ * chain (count draw 0): turn right (0.25), press (0), tilt up
+ * (0.55). Frames show the first command, the second with one
+ * progress dot filled, then the success banner. A second run
+ * picks a two-command chain starting with tilt up. */
 function ccu(k, pb, df) {
   return { frontRotaryEncoderOperation: k,
     frontRotaryEncoderPushButton: pb || 0,
@@ -206,12 +209,15 @@ function ccu(k, pb, df) {
 }
 runScenario('dopa', cs, [
   { file: 'taxi-timing.png', advanceMs: 1900, ccu: [ccu(100)] },
-  { file: 'taxi-timing-success.png', advanceMs: 600, ccu: [ccu(102)] }
-], lose.concat(lose, lose, [0.25]));
+  { file: 'taxi-timing-step.png', advanceMs: 600, ccu: [ccu(102)] },
+  { advanceMs: 600, ccu: [ccu(102, 1)] },
+  { file: 'taxi-timing-success.png', advanceMs: 600,
+    ccu: [ccu(102, 0, 1)] }
+], lose.concat(lose, lose, [0, 0.25, 0, 0.55]));
 runScenario('dopa', cs, [
   { file: 'taxi-timing-tilt.png', advanceMs: 1900, ccu: [ccu(100)] },
   { advanceMs: 600, ccu: [ccu(100, 0, 1)] }
-], lose.concat(lose, lose, [0.55]));
+], lose.concat(lose, lose, [0.9, 0.55, 0]));
 runScenario('yazaki', 1170, [
   { file: 'taxi-result-yazaki.png', payClick: true, advanceMs: 100 }
 ]);

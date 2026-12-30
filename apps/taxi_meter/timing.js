@@ -1,14 +1,14 @@
 'use strict';
 /*
  * Timing event at every 2,500 yen mark (dopamine mode), taking
- * the slot spin's place there: the screen shouts one controller
- * command - press the knob, turn it right or left, tilt it up,
- * down or right - and doing it inside the window banks a small
- * discount (logic.js
- * owns the money). A miss earns one revival try with a fresh
- * command - the revival chance, moved over from the slot. Pure
- * and random-injected so tests are deterministic. Node 8
- * compatible.
+ * the slot spin's place there: the screen shouts a short chain
+ * of controller commands - press the knob, turn it right or
+ * left, tilt it up, down or right - one after another, and
+ * clearing the whole chain inside each command's window banks
+ * a small discount (logic.js owns the money). A miss earns one
+ * revival try with a fresh, slightly easier chain - the revival
+ * chance, moved over from the slot. Pure and random-injected so
+ * tests are deterministic. Node 8 compatible.
  *
  * Controller input comes from the car's own FrontCCU messages
  * (de.bmw.infotainment.controlelements.FrontCCU,
@@ -38,15 +38,18 @@ var LABELS = {
 };
 /* Tilt commands by the decode() direction they want. */
 var TILT_COMMAND = { tiltUp: 'N', tiltDown: 'S', tiltRight: 'E' };
-/* Long enough to react without hurrying while driving; missing it
- * costs nothing. */
-var WINDOW_MS = 4000;
+/* Per-command window: one action was too easy at 4 s, so the
+ * chain runs at 1.3 s a command (the 200 ms grace below is
+ * inside that). Missing it costs nothing but the discount. */
+var WINDOW_MS = 1300;
 /* Result banner hold after success / final timeout. */
 var RESULT_MS = 1200;
 /* Revival: banner between a miss and the second try (the slot's
- * revival banner length), and its slightly shorter window. */
+ * revival banner length). The revival chain is one command
+ * shorter (never under two) and a touch slower per command, so
+ * it reads as a second chance rather than a repeat. */
 var REVIVAL_BANNER_MS = 900;
-var REVIVAL_WINDOW_MS = 3000;
+var REVIVAL_WINDOW_MS = 1500;
 /* Knob clicks needed for a turn command, all in the commanded
  * direction: one click the wrong way fails the try at once, as
  * does any other wrong input (a press during a turn or tilt
@@ -61,12 +64,38 @@ var TURN_CLICKS = 2;
  * main.js keeps updating even between events, so movement from
  * before the command never counts either. */
 var GRACE_MS = 200;
-/* Success reward, banked per event (logic.js applies it). */
-var REWARD_YEN = 100;
+/* Chain length: two commands usually, three as the rarer,
+ * better-paying draw. The reward follows the chain cleared. */
+var THREE_CHANCE = 0.3;
+var REWARD_YEN = 100;        // two-command chain
+var REWARD_THREE_YEN = 200;  // three-command chain
 
 function pickCommand(random) {
   var i = Math.floor(random() * COMMANDS.length) % COMMANDS.length;
   return COMMANDS[i];
+}
+
+function pickCount(random) {
+  return random() < THREE_CHANCE ? 3 : 2;
+}
+
+function rewardFor(count) {
+  return count >= 3 ? REWARD_THREE_YEN : REWARD_YEN;
+}
+
+/* A chain of `count` commands, never the same one twice in a
+ * row (a repeated command would read as one longer action).
+ * One random draw per command: each pick is taken from the
+ * commands other than the previous one. */
+function pickSequence(random, count) {
+  var seq = [];
+  while (seq.length < count) {
+    var prev = seq.length ? seq[seq.length - 1] : null;
+    var pool = COMMANDS.filter(function (c) { return c !== prev; });
+    var i = Math.floor(random() * pool.length) % pool.length;
+    seq.push(pool[i]);
+  }
+  return seq;
 }
 
 /* FrontCCU enum names (the SDK may deliver names or numbers). */
@@ -198,23 +227,43 @@ function create(atYen, command, startedAtMs, windowMs) {
 }
 
 /*
- * A whole timing event at one mark: first try, and on a miss the
- * revival banner then a second try with a fresh command. Phases:
- * 'waiting' -> ('success' | 'revival' banner -> 'waiting' again)
- * -> 'success' | 'missed'. input()/poll() return the phase just
- * entered ('success', 'revival', 'missed') or null, so main.js can
- * fire sounds and bank the reward exactly once. `tryIndex` is 0
- * for the first try, 1 for the revival.
+ * A whole timing event at one mark: a chain of two or three
+ * commands back to back, each with its own WINDOW_MS clock
+ * starting when it appears (grace included, so the tail of the
+ * previous action cannot fail the next command). Clearing a
+ * command short of the last returns 'step'; clearing the chain
+ * returns 'success'. A miss - wrong input or a command timing
+ * out - offers the revival: banner, then a fresh chain one
+ * command shorter (minimum two) at REVIVAL_WINDOW_MS a command.
+ * Phases: 'waiting' -> ('success' | 'revival' banner -> 'waiting'
+ * again) -> 'success' | 'missed'. input()/poll() return the
+ * phase just entered ('step', 'success', 'revival',
+ * 'revivalStart', 'missed') or null, so main.js can fire sounds
+ * and bank the reward exactly once. `tryIndex` is 0 for the
+ * first try, 1 for the revival; `commands` / `stepIndex` /
+ * `rewardYen` describe the chain currently on screen.
  */
 function createRun(atYen, random, startedAtMs) {
+  var firstCount = pickCount(random);
   var run = {
     at: atYen,
     phase: 'waiting',
     tryIndex: 0,
-    current: create(atYen, pickCommand(random), startedAtMs),
+    commands: [],
+    stepIndex: 0,
+    rewardYen: REWARD_YEN,
+    current: null,
     bannerUntilMs: 0,
     settledAtMs: 0
   };
+  function startChain(count, nowMs, windowMs) {
+    run.commands = pickSequence(random, count);
+    run.stepIndex = 0;
+    run.rewardYen = rewardFor(count);
+    run.current = create(atYen, run.commands[0], nowMs, windowMs);
+    run.windowMs = windowMs;
+  }
+  startChain(firstCount, startedAtMs, WINDOW_MS);
   function settle(phase, nowMs) {
     run.phase = phase;
     run.settledAtMs = nowMs;
@@ -231,7 +280,15 @@ function createRun(atYen, random, startedAtMs) {
   run.input = function (action, nowMs) {
     if (run.phase !== 'waiting') return null;
     var r = run.current.input(action, nowMs);
-    if (r === 'success') return settle('success', nowMs);
+    if (r === 'success') {
+      if (run.stepIndex < run.commands.length - 1) {
+        run.stepIndex += 1;
+        run.current = create(atYen, run.commands[run.stepIndex],
+          nowMs, run.windowMs);
+        return 'step';
+      }
+      return settle('success', nowMs);
+    }
     if (r === 'missed') return missed(nowMs);
     return null;
   };
@@ -243,7 +300,7 @@ function createRun(atYen, random, startedAtMs) {
     }
     if (run.phase === 'revival' && nowMs >= run.bannerUntilMs) {
       run.tryIndex = 1;
-      run.current = create(atYen, pickCommand(random), nowMs,
+      startChain(Math.max(2, firstCount - 1), nowMs,
         REVIVAL_WINDOW_MS);
       run.phase = 'waiting';
       return 'revivalStart';
@@ -271,7 +328,12 @@ module.exports = {
   GRACE_MS: GRACE_MS,
   TILT_COMMAND: TILT_COMMAND,
   REWARD_YEN: REWARD_YEN,
+  REWARD_THREE_YEN: REWARD_THREE_YEN,
+  THREE_CHANCE: THREE_CHANCE,
   pickCommand: pickCommand,
+  pickCount: pickCount,
+  pickSequence: pickSequence,
+  rewardFor: rewardFor,
   decode: decode,
   create: create,
   createRun: createRun
