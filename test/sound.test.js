@@ -39,6 +39,16 @@ assert.strictEqual(sound.clipForPay('off'), null);
 assert.strictEqual(sound.clipForJingle('on'), 'voice_jingle_on');
 assert.strictEqual(sound.clipForJingle('soft'), 'voice_jingle_soft');
 assert.strictEqual(sound.clipForJingle('off'), null);
+/* Settlement jingle follows the meter style: English announcement
+ * for dopamine, French for Commune, instrumental for Soviet. */
+assert.strictEqual(sound.clipForJingle('on', 'dopa'), 'voice_jingle_on');
+assert.strictEqual(sound.clipForJingle('on', 'commune'),
+  'voice_jingle_commune_on');
+assert.strictEqual(sound.clipForJingle('soft', 'soviet'),
+  'voice_jingle_soviet_soft');
+assert.strictEqual(sound.clipForJingle('on', 'communist'),
+  'voice_jingle_soviet_on');
+assert.strictEqual(sound.clipForJingle('off', 'commune'), null);
 assert.strictEqual(sound.clipForSlot('hyper', 'on'), 'hyper_on');
 assert.strictEqual(sound.clipForSlot('hyper', 'soft'), 'hyper_soft');
 assert.ok(clips.hyper_on, 'hyper clip bundled');

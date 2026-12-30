@@ -7,7 +7,7 @@
  * exactly as the software path draws it.
  *
  *   node tools/preview.js
- *     preview/taxi-{tokyo,paris,nyc}.png  Yazaki style, three cities
+ *     preview/taxi-{tokyo,paris,london}.png  Yazaki style, three cities
  *     preview/taxi-dopa.png               dopamine style
  *     preview/taxi-cutin.png              dopamine style, 2,500 yen cut-in
  *     preview/taxi-flash.png              dopamine style, cut-in screen flash
@@ -59,7 +59,7 @@ function runScenario(style, driveSeconds, frames, randomSeq, opts) {
   fakeNow = new Date(2026, 11, 28, 12, 0, 0).getTime();
   var clicks = {}, intervalCb = null, loopFn = null, lastRec = null;
   var settings = {
-    city: 'tokyo', fxEur: 173.7, fxUsd: 161.9, pickupYen: 500,
+    city: 'tokyo', fxEur: 173.7, fxGbp: 207.2, pickupYen: 500,
     demoProfile: true, theme: 'm_tricolour', layout: 'full',
     renderer: 'auto', demo: 'on', meterStyle: style, ambientLed: false,
     screenFlash: 'on', slotMachine: true, sound: 'off',
@@ -140,6 +140,22 @@ function runScenario(style, driveSeconds, frames, randomSeq, opts) {
     });
     loopFn();
     if (!frame.file) return; // input-only frame, nothing to save
+    var keys = (lastRec.targets || []).map(function (t) { return t.key; });
+    console.log(frame.file, 'targets', keys.join(','));
+    if (/slot-(reach|hyper|revival|win)|result|timing/.test(frame.file)) {
+      /* A panel covers the meter face: no city tab / bottom /
+       * fare target may be registered under it, or the kit draws
+       * the controller focus ring over the panel. */
+      var covered = keys.filter(function (k) {
+        return k.indexOf('city-') === 0 || k.indexOf('bottom-') === 0
+          || k === 'fare-city' || k === 'slot-overlay'
+          || k === 'timing-overlay';
+      });
+      if (covered.length) {
+        throw new Error(frame.file + ': covered targets registered: '
+          + covered.join(','));
+      }
+    }
     var cv = new Canvas(1600, 520);
     rec.play(lastRec.words(), cv);
     fs.writeFileSync(path.join(ROOT, 'preview', frame.file), cv.png());
@@ -151,7 +167,7 @@ function runScenario(style, driveSeconds, frames, randomSeq, opts) {
 runScenario('yazaki', 1170, [
   { file: 'taxi-tokyo.png' },
   { file: 'taxi-paris.png', cityClicks: 1 },
-  { file: 'taxi-nyc.png', cityClicks: 1 }
+  { file: 'taxi-london.png', cityClicks: 1 }
 ]);
 runScenario('dopa', 1170, [{ file: 'taxi-dopa.png' }]);
 var cs = cutinSecond();

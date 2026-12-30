@@ -10,7 +10,7 @@ BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https:/
 
 | アプリ | 説明 | バージョン |
 |---|---|---|
-| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・NYCの3都市運賃、矢崎風／ドパガキ／ソ連／コミューンの4画面 | 0.8.0 |
+| **Taxi Meter**（`taxi_meter`） | iDrive画面のタクシーメーター。東京・Paris・Londonの3都市運賃、矢崎風／ドパガキ／ソ連／コミューンの4画面 | 0.9.0 |
 | **CarTV 日本語版**（`av_cartv`） | CarTVに日本語字形を追加し、Jellyfin等の日本語タイトルを表示 | 0.3.5 |
 | **RideTube 日本語版**（`jap_ridetube`） | RideTubeに日本語字形を追加し、日本語の動画タイトルを表示 | 0.7.5 |
 
@@ -57,11 +57,11 @@ BMW iDrive 7 / 8（MGU）向けの自作アプリ集です。[MGU Store](https:/
 | タイミングイベント | タイミング成功 |
 | ![タイミング](preview/taxi-timing.png) | ![成功](preview/taxi-timing-success.png) |
 
-Paris / NYC表示:
+Paris / London表示:
 
-| Paris | NYC |
+| Paris | London |
 |---|---|
-| ![Paris](preview/taxi-paris.png) | ![NYC](preview/taxi-nyc.png) |
+| ![Paris](preview/taxi-paris.png) | ![London](preview/taxi-london.png) |
 
 ### 運賃計算 / Fares
 
@@ -69,9 +69,9 @@ Paris / NYC表示:
 
 | 都市 | 運賃の要点 |
 |---|---|
-| **東京**（23区、2026-04-20改定） | 初乗り1.0km 500円、232mごとに100円、時速10km以下は85秒ごとに100円、22:00–05:00は2割増。€/$換算も表示 |
+| **東京**（23区、2026-04-20改定） | 初乗り1.0km 500円、232mごとに100円、時速10km以下は85秒ごとに100円、22:00–05:00は2割増。€/£換算も表示 |
 | **Paris**（2026年料金） | 乗車3,00€、最低8,00€、Tarif A/B/Cを現地の曜日・時刻で自動選択。距離と時間のうち高い方で課金 |
-| **NYC**（イエローキャブ） | 初乗り$3.00、1/5マイルまたは低速60秒ごとに$0.70、各種割増込み |
+| **London**（ブラックキャブ、TfL料金表2026-04-25施行） | 最低£4.40（最初の20p×2単位込み）、20p単位で距離／時間の早い方で加算（10.4mph未満は時間課金）。Tariff 1（平日05:00–20:00）/ 2（平日20:00–22:00・土日05:00–22:00）/ 3（毎夜22:00–05:00・祝日、祝日判定は未対応）を現地時刻で自動切替。約6マイル超はTariff 2の単位に切替。出典: [TfL Taxi tariffs](https://tfl.gov.uk/how-to-pay/check-travel-costs/taxi-fares/tariffs) |
 
 ボタンの働き:
 
@@ -92,7 +92,7 @@ Paris / NYC表示:
 - **スロット** — 500円ごとに3リールが左から一つずつ止まります（画面の約7割を占める大きさ）。当選確率1/6で777が揃うと、その時点の運賃10%引きが積み上がります（累積上限は運賃の20%、空車でリセット）。77が揃うとリーチ演出で3リール目を引っ張ります。2,500円の倍数ではスロットは休み、下のタイミングイベントに替わります
 - **ハイパーチャンス** — 7-7-と来て3リール目が外れると「ハイパーチャンス!!」カットインで3リール目だけもう1回回ります（当選確率1/3、当たれば777として割引）
 - **タイミングイベント** — 2,500円の倍数（2,500 / 5,000 / 7,500 / 10,000円…）ではスロットの代わりに、カットインの後で「押せ!!」「右に回せ!!」「左に回せ!!」「上に倒せ!!」「下に倒せ!!」「右に倒せ!!」のどれかがランダムに出ます（左に倒す操作は車両側の「戻る」になるため出しません）。制限時間（4秒）のゲージが尽きる前にセンターコンソールのコントローラーで指示どおり操作できると100円引きが積み上がります（回転は指示方向へ2クリック以上）。指示と違う操作をすると即失敗です（例: 「右に回せ!!」で左に回す・押し込む、「押せ!!」で回す、「上に倒せ!!」で別の方向へ倒す）。失敗してもペナルティはなく、「復活チャンス!!」でもう1回だけ別の指示に挑戦できます（3秒、復活側も同じルール）。イベント中はコントローラーの押し込みがメーターボタンに誤爆しないよう吸収します。設定 **Timing event every 2,500 yen** でOFFにすると、2,500円節目は従来のスロット＋復活再抽選に戻ります
-- **実車ボイス** — 実車ボタンを押すとランダムなセリフが流れます（タクシー運転手風・フランス語・パチンコ風、レアセリフあり）。精算時は航空会社の到着アナウンス風ジングル（ブラス風ファンファーレ＋英国風英語アナウンス＋締めのフレーズ、約15秒）が流れます。設定でOFFにすると従来の精算ファンファーレ＋お礼セリフに戻ります
+- **実車ボイス** — 実車ボタンを押すとランダムなセリフが流れます（タクシー運転手風・フランス語・パチンコ風、レアセリフあり）。精算時は航空会社の到着アナウンス風ジングル（ブラス風ファンファーレ＋英国風英語アナウンス＋締めのフレーズ、約15秒）が流れます。コミューンモードではフランス語アナウンス版、ソ連モードではアナウンスなしでソ連国歌の締めフレーズのみが流れます。設定でOFFにすると従来の精算ファンファーレ＋お礼セリフに戻ります
 - **画面フラッシュ** — 運賃が上がるたびに画面が光り、カットインでは節目の色で点滅します
 - **車内LED連動** — アンビエントライトの色が周期的に変わり、カットインでフラッシュします。車両メニューと同じ経路で色を変えるので診断書き込みはしません。モードを切ると元の色に戻ります
 - **音** — 運賃加算でコイン音、カットインでファンファーレ、スロット回転音・リーチ／ハイパーチャンス煽り音・当選音、タイミングイベントの合図音・成功音・失敗音、精算ファンファーレ、実車／精算ボイス。効果音は自前合成、ボイスはTTS生成です
@@ -125,7 +125,7 @@ CarPlayが音を送っている間、車はアプリ用音声チャンネルを�
 
 | 設定名 | 説明 | 既定 |
 |---|---|---|
-| City | 表示する都市（Tokyo / Paris / New York） | Tokyo |
+| City | 表示する都市（Tokyo / Paris / London。旧NYC設定値はLondonに引き継ぎ） | Tokyo |
 | Meter style | 矢崎／ドパガキ／ソ連／コミューンモード | Dopamine |
 | Cabin LED follows dopamine / communist mode | 車内LED連動のON/OFF | ON |
 | Screen flash (dopamine / Soviet / Commune mode) | 画面フラッシュ（Off / On / Strong） | On |
@@ -135,7 +135,7 @@ CarPlayが音を送っている間、車はアプリ用音声チャンネルを�
 | Timing event every 2,500 yen (dopamine / Soviet / Commune mode) | タイミングイベントのON/OFF（OFFで2,500円節目はスロットに戻る） | ON |
 | Voice lines (dopamine / Soviet / Commune mode) | 実車／精算ボイスのON/OFF | ON |
 | Settlement jingle (dopamine / Soviet / Commune mode) | 精算時の到着アナウンス風ジングルのON/OFF | ON |
-| Yen per euro / Yen per dollar | €/$換算レート | 173.7 / 161.9 |
+| Yen per euro / Yen per pound | €/£換算レート | 173.7 / 207.2 |
 | Pickup fee (Tokyo) | 迎車・予約料金 | 500円 |
 | Colour theme / Screen layout / Renderer | 配色・レイアウト・描画方式 | — |
 | Demo data / Demo drive profile | 停車中にデモ走行で確認する用 | Auto / ON |
@@ -181,7 +181,7 @@ CarPlayが音を送っている間、車はアプリ用音声チャンネルを�
 ## Contributors
 
 - **PierreEmma** — repository owner; direction, requirements, and in-car testing.
-- **Muse (Meta's personal AI agent)** — designed and implemented Taxi Meter (fare engines for Tokyo / Paris / NYC, Yazaki-style screen, tests, and packaging) under PierreEmma's direction; also the Japanese glyph atlas, CarTV quality preset and TS audio-sync trim, and this consolidation.
+- **Muse (Meta's personal AI agent)** — designed and implemented Taxi Meter (fare engines for Tokyo / Paris / London, Yazaki-style screen, tests, and packaging) under PierreEmma's direction; also the Japanese glyph atlas, CarTV quality preset and TS audio-sync trim, and this consolidation.
 - **adivro-hub** — CarTV and `av-cartv-d` (GPL-3.0-or-later), the base of the Japanese-titles CarTV here.
 - **JustAnotherPU** — RideTube and `jap-ridetube-d` (GPL-3.0-or-later), the base of the Japanese-titles RideTube here.
 - **pinguinooo** — the `jap-node22` repo-tree packaging (`native/jap-node22/`), from pinguinooo/idrive7-apps.
@@ -202,11 +202,11 @@ A personal collection of BMW iDrive 7 / 8 (MGU) apps for the [MGU Store](https:/
 
 | App | What it is | Version |
 |---|---|---|
-| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / NYC fare engines and four faces: a Yazaki TD II-66 replica, a rainbow "dopamine" mode, a deep-red-and-gold "Soviet" mode labelled entirely in Russian (Товарищ lamp, Равный тариф, Лотерея выдачи, and the Soviet anthem opening on sampled orchestra when hired) and a "Commune" mode labelled entirely in French with a tricolore band (Camarade lamp, Tarif égalitaire, Loterie de distribution, Événement d'ordre, and the closing phrase of L'Internationale's refrain when hired) | 0.8.0 |
+| **Taxi Meter** (`taxi_meter`) | A Japanese taxi meter on the iDrive screen, with Tokyo / Paris / London fare engines and four faces: a Yazaki TD II-66 replica, a rainbow "dopamine" mode, a deep-red-and-gold "Soviet" mode labelled entirely in Russian (Товарищ lamp, Равный тариф, Лотерея выдачи, and the Soviet anthem opening on sampled orchestra when hired) and a "Commune" mode labelled entirely in French with a tricolore band (Camarade lamp, Tarif égalitaire, Loterie de distribution, Événement d'ordre, and the closing phrase of L'Internationale's refrain when hired) | 0.9.0 |
 | **CarTV — Japanese titles** (`av_cartv`) | CarTV with a Japanese glyph atlas so Japanese Jellyfin titles draw whole | 0.3.5 |
 | **RideTube — Japanese titles** (`jap_ridetube`) | RideTube with the same atlas for Japanese video titles | 0.7.5 |
 
-**Taxi Meter** integrates distance from the vehicle speed signal (read-only) and runs three city meters on the same drive: Tokyo (¥500 first km, +¥100 per 232 m, low-speed time charge, night surcharge, €/$ conversion), Paris (2026 tarifs A/B/C by Paris local time, horokilometric), and NYC yellow cab ($3.00 initial, $0.70 units, surcharges by NYC local time). Separate distance and low-speed-time gauges show progress to the next fare step. Pressing pay holds a settlement result panel until vacant.
+**Taxi Meter** integrates distance from the vehicle speed signal (read-only) and runs three city meters on the same drive: Tokyo (¥500 first km, +¥100 per 232 m, low-speed time charge, night surcharge, €/£ conversion), Paris (2026 tarifs A/B/C by Paris local time, horokilometric), and London black cab (TfL tariffs from 2026-04-25: £4.40 minimum including the first two 20p units, then 20p per distance/time unit, Tariff 1/2/3 by London local time, Tariff 2 unit size past about six miles). Separate distance and low-speed-time gauges show progress to the next fare step. Pressing pay holds a settlement result panel until vacant.
 
 The dopamine face (default) adds cut-in bands at fare milestones, a three-reel slot machine every 500 yen (777 wins 10% off, capped at 20%, a hyper-chance third-reel respin on a 77x miss), a controller timing event at every 2,500-yen mark instead of the slot spin there (press / turn right / turn left / tilt up / down / right the iDrive knob within 4 seconds for 100 yen off; a wrong input fails the try at once, one revival try on a miss), random voice lines when hired and when paying, screen flashes, synthesized coin/fanfare sounds, and cabin ambient-light cycling through the car's own menu fields. During CarPlay audio the car mutes app audio channels, so sounds are mixed into the CarPlay music itself via the Equalizer DSP service when it is installed. The top-left lamp reads 珍走 instead of 賃走 in this mode. The Soviet and Commune faces keep the same machinery in deep red (the old single communist setting value carries over to Soviet). Soviet is labelled entirely in Russian: Товарищ lamp, Равный тариф fare window, Ожидание / В пути / Выдача buttons, plan-flavoured Russian cut-ins, Лотерея выдачи slot, Событие приказа timing commands ("Жми, товарищ !!"), Детали выдачи settlement, and the Soviet anthem opening phrase (Alexandrov melody out of copyright, no singing), about 9.6 seconds, when hired (no Russian voice lines - the TTS does not speak Russian). Commune is labelled entirely in French with a tricolore band along the top: Camarade lamp, Tarif égalitaire, En attente / En course / Distribution, French cut-ins, Loterie de distribution slot, Événement d'ordre timing commands ("Appuie, camarade !!"), Détail de distribution settlement, French voice lines, and the closing phrase of L'Internationale's refrain ("L'Internationale sera le genre humain"), about 9.3 seconds (De Geyter melody and Pottier words out of copyright, no singing), when hired. Both fanfares are rendered from sampled instruments (GeneralUser GS SoundFont by S. Christian Collins, License v2.0, unrestricted for music creation; only the rendered clips ship, not the font).
 

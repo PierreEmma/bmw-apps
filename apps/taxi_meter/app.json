@@ -1,5 +1,5 @@
 {
-  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / NYC fares, separate distance and low-speed-time gauges, plus dopamine and communist modes (rainbow cut-ins, or two deep-red faces, Soviet (Russian labels, Soviet anthem opening on sampled orchestra when hired) and Commune (French labels, tricolore band, closing phrase of L'Internationale's refrain when hired), each with a ration lottery) with fare cut-ins, a slot machine every 500 yen (hyper chance third-reel respin on a 77x miss) that can discount the fare, a controller timing event at every 2,500 yen mark instead of the slot spin there (press / turn right / turn left / tilt up / down / right the iDrive knob in time; a wrong input fails the try at once, revival try on a miss) for a small discount, random voice lines when hired, an airline-style arrival jingle at settlement, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present), cabin ambient-light cycling and a settlement result screen",
+  "description": "A Japanese taxi meter on the iDrive screen: distance integrated from vehicle speed, Tokyo / Paris / London fares, separate distance and low-speed-time gauges, plus dopamine and communist modes (rainbow cut-ins, or two deep-red faces, Soviet (Russian labels, Soviet anthem opening on sampled orchestra when hired) and Commune (French labels, tricolore band, closing phrase of L'Internationale's refrain when hired), each with a ration lottery) with fare cut-ins, a slot machine every 500 yen (hyper chance third-reel respin on a 77x miss) that can discount the fare, a controller timing event at every 2,500 yen mark instead of the slot spin there (press / turn right / turn left / tilt up / down / right the iDrive knob in time; a wrong input fails the try at once, revival try on a miss) for a small discount, random voice lines when hired, an airline-style arrival jingle at settlement, screen flashes, coin sounds (mixed into CarPlay music via the Equalizer DSP service when present), cabin ambient-light cycling and a settlement result screen",
   "id": "taxi_meter",
   "loggingId": "OA9E",
   "mguHmi": [
@@ -50,8 +50,8 @@
           "Paris (euro)"
         ],
         [
-          "nyc",
-          "New York (dollar)"
+          "london",
+          "London (pound)"
         ]
       ],
       "type": "choice"
@@ -194,19 +194,21 @@
       "unit": "JPY"
     },
     {
-      "default": 161.9,
-      "key": "fxUsd",
-      "label": "Yen per dollar (sub-display)",
+      "default": 207.2,
+      "key": "fxGbp",
+      "label": "Yen per pound (sub-display)",
       "steps": [
-        130,
-        140,
-        150,
-        155,
-        160,
-        161.9,
-        165,
         170,
-        180
+        180,
+        190,
+        195,
+        200,
+        205,
+        207.2,
+        210,
+        215,
+        220,
+        230
       ],
       "type": "number",
       "unit": "JPY"
@@ -352,5 +354,5 @@
   },
   "title": "Taxi Meter",
   "vendor": "custom",
-  "version": "0.8.0"
+  "version": "0.9.0"
 }

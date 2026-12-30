@@ -9,7 +9,14 @@ var fare = require('./fare');
 var slot = require('./slot');
 var timing = require('./timing');
 
-var CITIES = ['tokyo', 'paris', 'nyc'];
+var CITIES = ['tokyo', 'paris', 'london'];
+
+/* Old setting values carry over: the third city was NYC before
+ * 0.9.0, so a stored 'nyc' opens as London instead of breaking. */
+function normalizeCity(city) {
+  if (city === 'nyc') return 'london';
+  return CITIES.indexOf(city) >= 0 ? city : 'tokyo';
+}
 
 /* Dopamine-mode cut-ins: shown once per trip when the displayed Tokyo
  * fare crosses each amount (the three meters run together, so the
@@ -108,7 +115,7 @@ function fmtYen(n) {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 function fmtEur(n) { return n.toFixed(2).replace('.', ','); }
-function fmtUsd(n) { return n.toFixed(2); }
+function fmtGbp(n) { return n.toFixed(2); }
 function fmtClock(seconds) {
   var s = Math.floor(seconds);
   var m = Math.floor(s / 60);
@@ -117,7 +124,7 @@ function fmtClock(seconds) {
 }
 
 /*
- * opts: { pickupYen, fxEur, fxUsd, random, slotWinChance }
+ * opts: { pickupYen, fxEur, fxGbp, random, slotWinChance }
  * The cut-in slot machine is off until setSlotEnabled(true) (main.js
  * ties it to dopamine mode + its setting); random is injectable so
  * tests can force wins and losses.
@@ -128,7 +135,7 @@ function createTrip(opts) {
   var pickupYen = opts.pickupYen == null ? 500 : opts.pickupYen;
   var fx = {
     EUR: opts.fxEur || fare.DEFAULT_FX.EUR,
-    USD: opts.fxUsd || fare.DEFAULT_FX.USD
+    GBP: opts.fxGbp || fare.DEFAULT_FX.GBP
   };
 
   var random = opts.random || function () { return Math.random(); };
@@ -198,11 +205,11 @@ function createTrip(opts) {
     meters = {
       tokyo: fare.createMeter(),
       paris: fare.createParisMeter(),
-      nyc: fare.createNycMeter()
+      london: fare.createLondonMeter()
     };
     meters.tokyo.start(nowMs);
     meters.paris.start(nowMs);
-    meters.nyc.start(nowMs);
+    meters.london.start(nowMs);
     meters.tokyo.setTimeChargeEnabled(!trip.highway);
     trip.startedAtMs = nowMs;
     trip.paidAtMs = 0;
@@ -249,6 +256,7 @@ function createTrip(opts) {
   }
 
   function cycleCity(dir) {
+    trip.city = normalizeCity(trip.city);
     var i = CITIES.indexOf(trip.city);
     i = (i + dir + CITIES.length) % CITIES.length;
     trip.city = CITIES[i];
@@ -280,7 +288,7 @@ function createTrip(opts) {
     if (trip.mode !== 'jissha' || !meters) return;
     meters.tokyo.sample(nowMs, speedKmh);
     meters.paris.sample(nowMs, speedKmh);
-    meters.nyc.sample(nowMs, speedKmh);
+    meters.london.sample(nowMs, speedKmh);
   }
 
   function snapshots(nowMs) {
@@ -288,7 +296,7 @@ function createTrip(opts) {
     return {
       tokyo: meters.tokyo.snapshot(nowMs),
       paris: meters.paris.snapshot(nowMs),
-      nyc: meters.nyc.snapshot(nowMs)
+      london: meters.london.snapshot(nowMs)
     };
   }
 
@@ -310,7 +318,7 @@ function createTrip(opts) {
     var paris = s.paris.fareEur
       + (trip.parisResa ? 4.00 : 0)
       + (trip.parisSupp ? 5.50 : 0);
-    return { tokyo: tokyo, paris: paris, nyc: s.nyc.fareUsd, snap: s };
+    return { tokyo: tokyo, paris: paris, london: s.london.fareGbp, snap: s };
   }
 
   /*
@@ -334,7 +342,7 @@ function createTrip(opts) {
       if (s.paris.minimumApplied) return s.paris.accruedEur / 8;
       return s.paris.fareEur - Math.floor(s.paris.fareEur);
     }
-    return (s.nyc.units % 5) / 5;
+    return s.london.unitFraction - Math.floor(s.london.unitFraction);
   }
 
   /*
@@ -529,7 +537,7 @@ function createTrip(opts) {
       finalYen: f.tokyo,
       converted: fare.convertYen(f.tokyo, fx),
       parisEur: f.paris,
-      nycUsd: f.nyc
+      londonGbp: f.london
     };
   }
 
@@ -575,8 +583,8 @@ function createTrip(opts) {
       night: f ? f.snap.tokyo.night : false,
       parisTarif: fare.parisTarif(nowMs),
       parisMinimum: f ? f.snap.paris.minimumApplied : false,
-      nycOvernight: f ? f.snap.nyc.overnight : false,
-      nycRush: f ? f.snap.nyc.rush : false,
+      londonTariff: fare.londonTariff(nowMs),
+      londonLong: f ? f.snap.london.longJourney : false,
       toggles: {
         shogai: trip.shogai, yoyaku: trip.yoyaku, geisha: trip.geisha,
         keiyuchi: trip.keiyuchi,
@@ -631,6 +639,7 @@ module.exports = {
   modeLampLabel: modeLampLabel,
   fmtYen: fmtYen,
   fmtEur: fmtEur,
-  fmtUsd: fmtUsd,
+  fmtGbp: fmtGbp,
+  normalizeCity: normalizeCity,
   fmtClock: fmtClock
 };

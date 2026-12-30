@@ -80,3 +80,22 @@ assert.ok(clips.clips.voice_anthem_soviet_on.ms > 8000 &&
   clips.clips.voice_anthem_soviet_on.ms);
 
 console.log('all voice tests passed');
+
+/* Style settlement jingles: Commune French announcement clip and
+ * Soviet instrumental clip, both loudnesses + mix PCM. */
+assert.ok(clips.clips.voice_jingle_commune_soft, 'commune jingle soft');
+assert.ok(clips.clips.voice_jingle_commune_on, 'commune jingle on');
+assert.ok(clips.pcm.voice_jingle_commune, 'commune jingle pcm');
+assert.ok(clips.clips.voice_jingle_commune_on.ms > 9000 &&
+  clips.clips.voice_jingle_commune_on.ms < 15000,
+  'commune jingle length ' + clips.clips.voice_jingle_commune_on.ms);
+assert.ok(/Merci/.test(clips.texts.voice_jingle_commune),
+  'commune jingle speaks French');
+assert.ok(clips.clips.voice_jingle_soviet_soft, 'soviet jingle soft');
+assert.ok(clips.clips.voice_jingle_soviet_on, 'soviet jingle on');
+assert.ok(clips.pcm.voice_jingle_soviet, 'soviet jingle pcm');
+assert.ok(clips.clips.voice_jingle_soviet_on.ms > 4000 &&
+  clips.clips.voice_jingle_soviet_on.ms < 7000,
+  'soviet jingle length ' + clips.clips.voice_jingle_soviet_on.ms);
+assert.ok(/instrumental/.test(clips.texts.voice_jingle_soviet),
+  'soviet jingle has no announcement');

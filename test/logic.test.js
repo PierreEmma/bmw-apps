@@ -5,7 +5,7 @@ var logic = require('../apps/taxi_meter/logic');
 /* Same drive as the fare comparison: 3 km flowing + 2 km crawling,
  * started at each city's local noon so daytime rates apply. The trip
  * runs all three meters at once, so use a start time that is daytime
- * in Tokyo; Paris/NYC assertions use their own trips below. */
+ * in Tokyo; Paris/London assertions use their own trips below. */
 function drive(trip, startMs, legs) {
   var t = startMs;
   legs.forEach(function (leg) {
@@ -54,9 +54,13 @@ assert.strictEqual(trip.trip.mode, 'shiharai');
 trip.pressMain(noon);
 assert.strictEqual(trip.trip.mode, 'kuusha');
 assert.strictEqual(trip.cycleCity(1), 'paris');
-assert.strictEqual(trip.cycleCity(1), 'nyc');
+assert.strictEqual(trip.cycleCity(1), 'london');
 assert.strictEqual(trip.cycleCity(1), 'tokyo');
-assert.strictEqual(trip.cycleCity(-1), 'nyc');
+assert.strictEqual(trip.cycleCity(-1), 'london');
+/* A stored pre-0.9.0 'nyc' city value opens as London. */
+assert.strictEqual(logic.normalizeCity('nyc'), 'london');
+assert.strictEqual(logic.normalizeCity('paris'), 'paris');
+assert.strictEqual(logic.normalizeCity('bogus'), 'tokyo');
 
 /* Paris trip at Paris noon (Monday 12:00 CET = 11:00 UTC). */
 var parisNoonUtc = Date.UTC(2026, 11, 28, 11, 0, 0);
@@ -71,16 +75,64 @@ pt.pressBottom(4); // reservation +4
 pt.pressBottom(5); // supplement +5.50
 assert.ok(Math.abs(pt.view(pend).fares.paris - 26.29) < 0.02);
 
-/* NYC trip at NYC noon (Monday 12:00 EST = 17:00 UTC). */
-var nycNoonUtc = Date.UTC(2026, 11, 28, 17, 0, 0);
+/* London trip at London noon (Monday 12:00 GMT = 12:00 UTC,
+ * Tariff 1). Same drive: 3 km flowing charges by distance
+ * (3000/77.9 units), 2 km crawling at 8 km/h charges by time
+ * (900/16.8 units); the GBP 4.40 minimum covers the first two
+ * 20p units, the rest round up: 4.40 + 91 x 0.20 = GBP 22.60. */
+var londonNoonUtc = Date.UTC(2026, 11, 28, 12, 0, 0);
 var nt = logic.createTrip({});
-nt.trip.city = 'nyc';
-nt.press('jissha', nycNoonUtc);
-var nend = drive(nt, nycNoonUtc, [[40, 270], [8, 900]]);
+nt.trip.city = 'london';
+nt.press('jissha', londonNoonUtc);
+var nend = drive(nt, londonNoonUtc, [[40, 270], [8, 900]]);
 var nv = nt.view(nend);
-assert.ok(Math.abs(nv.fares.nyc - 22.00) < 0.01, 'NYC fare ' + nv.fares.nyc);
-assert.strictEqual(nv.nycRush, false);
-assert.strictEqual(nv.nycOvernight, false);
+assert.ok(Math.abs(nv.fares.london - 22.60) < 0.01,
+  'London fare ' + nv.fares.london);
+assert.strictEqual(nv.londonTariff, 1);
+assert.strictEqual(nv.londonLong, false);
+
+/* London tariff bands by London local time (winter, GMT):
+ * Mon 19:59 T1, 20:00 T2, 22:00 T3; Sat noon T2; Sun 03:00 T3;
+ * Mon 05:00 T1 again. Summer (BST) shifts an hour earlier in UTC. */
+var fare = require('../apps/taxi_meter/fare');
+assert.strictEqual(fare.londonTariff(Date.UTC(2026, 11, 28, 19, 59)), 1);
+assert.strictEqual(fare.londonTariff(Date.UTC(2026, 11, 28, 20, 0)), 2);
+assert.strictEqual(fare.londonTariff(Date.UTC(2026, 11, 28, 22, 0)), 3);
+assert.strictEqual(fare.londonTariff(Date.UTC(2026, 11, 26, 12, 0)), 2);
+assert.strictEqual(fare.londonTariff(Date.UTC(2026, 11, 27, 3, 0)), 3);
+assert.strictEqual(fare.londonTariff(Date.UTC(2026, 11, 28, 5, 0)), 1);
+assert.strictEqual(fare.londonTariff(Date.UTC(2026, 6, 6, 19, 30)), 2,
+  'BST: 19:30 UTC is 20:30 in London');
+
+/* London minimum and unit examples (TfL tariffs from 2026-04-25):
+ * parked 33 s stays at the GBP 4.40 minimum, 60 s parked adds
+ * two 20p units; one fast mile on Tariff 1 is GBP 8.20; one fast
+ * km at night (Tariff 3) is GBP 7.40; past six miles the unit
+ * shrinks to the Tariff 2 size. */
+function londonFare(startMs, legs) {
+  var m = fare.createLondonMeter();
+  m.start(startMs);
+  var t = startMs;
+  legs.forEach(function (leg) {
+    for (var i = 0; i <= leg[1]; i++) m.sample(t + i * 1000, leg[0]);
+    t += leg[1] * 1000;
+  });
+  return m.snapshot(t);
+}
+assert.strictEqual(londonFare(londonNoonUtc, [[0, 33]]).fareGbp, 4.40);
+assert.ok(Math.abs(londonFare(londonNoonUtc, [[0, 60]]).fareGbp
+  - 4.80) < 0.001);
+var mile = londonFare(londonNoonUtc, [[36, 161]]); // 1610 m
+assert.ok(Math.abs(mile.fareGbp - 8.20) < 0.001, 'mile ' + mile.fareGbp);
+var nightKm = londonFare(Date.UTC(2026, 11, 26, 23, 0, 0),
+  [[36, 100]]); // Saturday 23:00, Tariff 3, 1000 m
+assert.strictEqual(nightKm.tariff, 3);
+assert.ok(Math.abs(nightKm.fareGbp - 7.40) < 0.001,
+  'night km ' + nightKm.fareGbp);
+var longTrip = londonFare(londonNoonUtc, [[36, 1000]]); // 10 km
+assert.strictEqual(longTrip.longJourney, true);
+assert.ok(Math.abs(longTrip.fareGbp - 30.00) < 0.21,
+  'long trip ' + longTrip.fareGbp);
 
 /* Highway switch stops Tokyo low-speed charging. */
 var ht = logic.createTrip({});
@@ -99,7 +151,7 @@ assert.strictEqual(logic.demoSpeed(90), 38);
 /* Formatting. */
 assert.strictEqual(logic.fmtYen(2700), '2,700');
 assert.strictEqual(logic.fmtEur(16.79), '16,79');
-assert.strictEqual(logic.fmtUsd(22), '22.00');
+assert.strictEqual(logic.fmtGbp(22.6), '22.60');
 assert.strictEqual(logic.fmtClock(1170), '19:30');
 
 /* Dopamine mode: combo steps and milestone cut-ins, once per trip. */
@@ -318,7 +370,7 @@ assert.strictEqual(res.shogai, false);
 assert.ok(res.slotWins >= 1);
 assert.strictEqual(res.finalYen,
   res.fareBeforeSlotYen - res.slotDiscountYen);
-assert.ok(res.converted.EUR > 0 && res.converted.USD > 0);
+assert.ok(res.converted.EUR > 0 && res.converted.GBP > 0);
 assert.strictEqual(pt2.view(ptEnd).elapsedSeconds, 270);
 pt2.press('kuusha', ptEnd);
 assert.strictEqual(pt2.view(ptEnd).result, null);
@@ -336,11 +388,11 @@ gt.press('kousoku', gtEnd);
 assert.strictEqual(gt.view(gtEnd).highway, true);
 
 /* Lamp label: 珍走 only in dopamine mode, 賃走 on the Yazaki face,
- * nothing for Paris/NYC (they show tarif/rate text). */
+ * nothing for Paris/London (they show tariff text). */
 assert.strictEqual(logic.modeLampLabel('tokyo', true), '珍走');
 assert.strictEqual(logic.modeLampLabel('tokyo', false), '賃走');
 assert.strictEqual(logic.modeLampLabel('paris', true), null);
-assert.strictEqual(logic.modeLampLabel('nyc', false), null);
+assert.strictEqual(logic.modeLampLabel('london', false), null);
 
 /* Soviet / Commune modes: Товарищ / Camarade lamps, Russian and
  * French plan-flavoured cut-ins at the same

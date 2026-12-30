@@ -111,11 +111,20 @@ function clipForPay(level) {
   if (level !== 'soft' && level !== 'on') return null;
   return 'payfare_' + level;
 }
-/* Settlement arrival-announcement jingle: original synthesized
- * fanfare + English TTS announcement + closing chime, shipped as
- * a voice clip (voice_jingle) so the CarPlay mix path works. */
-function clipForJingle(level) {
+/* Settlement arrival-announcement jingle, per meter style:
+ * dopamine gets the original synthesized fanfare + English TTS
+ * announcement + closing chime (voice_jingle); the Commune face
+ * gets the French announcement version (voice_jingle_commune);
+ * the Soviet face gets no announcement at all, just the closing
+ * phrase of its anthem on sampled orchestra
+ * (voice_jingle_soviet). Shipped as voice clips so the CarPlay
+ * mix path works. */
+function clipForJingle(level, style) {
   if (level !== 'soft' && level !== 'on') return null;
+  if (style === 'commune') return 'voice_jingle_commune_' + level;
+  if (style === 'soviet' || style === 'communist') {
+    return 'voice_jingle_soviet_' + level;
+  }
   return 'voice_jingle_' + level;
 }
 /* Soviet / Commune hired fanfare: the Soviet anthem opening
@@ -381,8 +390,8 @@ function createSound(signals, log, opts) {
       if (key) start(key, true, true);
     },
     /* Settlement jingle: queued like a cut-in, never dropped. */
-    jingle: function (level) {
-      var key = clipForJingle(level);
+    jingle: function (level, style) {
+      var key = clipForJingle(level, style);
       if (key) start(key, true, true);
     },
     /* Anthem fanfare: queued like a cut-in, never dropped; the

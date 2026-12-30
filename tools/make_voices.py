@@ -132,6 +132,19 @@ JINGLE_TEXT = ("Thank you for riding with us. Last year, over "
                "ninety percent of our rides arrived on time. We "
                "hope you enjoyed yours, and we look forward to "
                "welcoming you on board again soon. Thank you.")
+# Commune face settlement jingle: same arrival format, French
+# announcement, fanfare notes from L'Internationale's refrain.
+JINGLE_COMMUNE_KEY = "voice_jingle_commune"
+JINGLE_COMMUNE_TEXT = ("Merci de votre confiance, camarade. Nous "
+                       "espérons que le trajet vous a plu, et nous "
+                       "serons ravis de vous accueillir à nouveau "
+                       "à bord. Merci !")
+# Soviet face settlement jingle: no announcement (the TTS CLI
+# does not speak Russian, and English would be wrong on that
+# face) - just the closing phrase of the Soviet anthem render.
+JINGLE_SOVIET_KEY = "voice_jingle_soviet"
+JINGLE_SOVIET_TEXT = ("(instrumental: Soviet anthem closing "
+                      "phrase, no lyrics)")
 
 # IMA ADPCM tables (must match the decoder in mix.js).
 STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
@@ -683,6 +696,45 @@ def jingle_samples():
     return [s / peak * 0.9 for s in samples]
 
 
+def commune_jingle_samples():
+    """Commune settlement jingle: Internationale fanfare notes,
+    French announcement, short reprise."""
+    def hz(midi):
+        return 440.0 * 2 ** ((midi - 69) / 12.0)
+    opening = fanfare([
+        (0.00, 0.34, hz(74), 0.46), (0.26, 0.34, hz(74), 0.46),
+        (0.52, 0.62, hz(74), 0.50), (1.14, 0.30, hz(71), 0.42),
+        (1.44, 0.34, hz(67), 0.42), (1.70, 0.34, hz(67), 0.42),
+        (1.96, 0.62, hz(66), 0.40), (1.96, 0.62, hz(62), 0.22),
+    ])
+    voice = decode_mono(synthesize(JINGLE_COMMUNE_KEY + "_v1", "fr",
+                                   JINGLE_COMMUNE_TEXT, speed=105))
+    voice = [x * 0.86 for x in voice]
+    closing = fanfare([
+        (0.00, 0.30, hz(76), 0.42), (0.24, 0.30, hz(74), 0.42),
+        (0.48, 0.72, hz(79), 0.50), (0.48, 0.72, hz(67), 0.24),
+        (0.48, 0.72, hz(62), 0.18),
+    ])
+    gap = [0.0] * int(0.14 * PCM_RATE)
+    samples = opening + gap + voice + gap + closing
+    peak = max(abs(x) for x in samples) or 1
+    return [x / peak * 0.9 for x in samples]
+
+
+def soviet_jingle_samples():
+    """Soviet settlement jingle: the closing phrase (the tail)
+    of the Soviet anthem render, faded in, no voice."""
+    full = anthem_samples('soviet')
+    tail = full[int(len(full) - 5.2 * PCM_RATE):]
+    fade = int(0.35 * PCM_RATE)
+    out = []
+    for i, x in enumerate(tail):
+        g = min(1.0, i / fade) if fade else 1.0
+        out.append(x * g)
+    peak = max(abs(x) for x in out) or 1
+    return [x / peak * 0.9 for x in out]
+
+
 def main():
     clip_entries, pcm_entries, text_entries = [], [], []
     entries = [(key, decode_mono(synthesize(key, lang, text)), text)
@@ -691,6 +743,10 @@ def main():
     entries.append((ANTHEM_KEY, anthem_samples('commune'), ANTHEM_TEXT))
     entries.append((SOVIET_ANTHEM_KEY, anthem_samples('soviet'),
                     SOVIET_ANTHEM_TEXT))
+    entries.append((JINGLE_COMMUNE_KEY, commune_jingle_samples(),
+                    JINGLE_COMMUNE_TEXT))
+    entries.append((JINGLE_SOVIET_KEY, soviet_jingle_samples(),
+                    JINGLE_SOVIET_TEXT))
     for key, samples, text in entries:
         ms = int(len(samples) / PCM_RATE * 1000)
         for level, peak in LEVELS:

@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Taxi Meter - a Japanese taxi meter (Yazaki TD II-66 style) on the
- * iDrive screen, with Paris and NYC fare modes.
+ * iDrive screen, with Paris and London fare modes.
  *
  * Distance is integrated from the vehicle speed signal
  * (Vehicle2.statusCarSpeed2, read-only via kit/car.js); the three
@@ -71,9 +71,9 @@ mgu.run({
     var trip = logic.createTrip({
       pickupYen: settings.get('pickupYen'),
       fxEur: settings.get('fxEur'),
-      fxUsd: settings.get('fxUsd')
+      fxGbp: settings.get('fxGbp')
     });
-    trip.trip.city = settings.get('city') || 'tokyo';
+    trip.trip.city = logic.normalizeCity(settings.get('city'));
 
     var lastSpeed = null, lastDemo = false;
 
@@ -87,6 +87,12 @@ mgu.run({
     var timingQueue = [];
     var ccuPrev = null;
     var winFlashAtMs = 0; // slot win reveal, for the gold flash
+    /* True while a slot / timing / result panel covers the meter
+     * face: targets under the panel are not registered, so the
+     * kit's controller focus ring cannot be drawn over the panel
+     * at a covered tab/button (the Paris-tab frame seen on the
+     * slot and result screens). Set at the top of draw(). */
+    var overlayActive = false;
     var fareFlashAt = null; // { combo, atMs } for the screen flash
     var ambient = ambientMod.createAmbient(ctx.signals, log);
     var ambientStarted = false;
@@ -404,7 +410,7 @@ mgu.run({
           if (settings.get('settlementJingle') !== false) {
             /* Arrival-announcement jingle instead of the plain
              * fanfare + thank-you line. */
-            sound.jingle(soundLevel());
+            sound.jingle(soundLevel(), style());
           } else {
             sound.pay(soundLevel());
             /* Queued behind the fanfare, never stacked on it. */
@@ -428,6 +434,11 @@ mgu.run({
 
     /* ---------- drawing ---------- */
     function target(cv, x, y, w, h, run, key) {
+      if (overlayActive && key && (key.indexOf('city-') === 0
+          || key.indexOf('bottom-') === 0 || key === 'fare-city'
+          || key === 'slot-overlay' || key === 'timing-overlay')) {
+        return;
+      }
       if (cv.own && cv.target) cv.target(x, y, w, h, run, key, 10);
     }
 
@@ -454,11 +465,11 @@ mgu.run({
     }
 
     function cityTabs(cv, view, nowMs) {
-      var names = [['tokyo', 'TOKYO'], ['paris', 'PARIS'], ['nyc', 'NYC']];
+      var names = [['tokyo', 'TOKYO'], ['paris', 'PARIS'], ['london', 'LONDON']];
       var x = 48;
       names.forEach(function (n, i) {
         var on = view.city === n[0];
-        var w = n[0] === 'nyc' ? 110 : 150;
+        var w = n[0] === 'london' ? 170 : 150;
         var bg = dopa() ? hueColor(nowMs / 20 + i * 120, on ? 0.5 : 0.3)
           : comm() ? (on ? '#a81218' : '#4a0d10')
           : on ? COL.labelBlue : COL.greyDark;
@@ -477,7 +488,7 @@ mgu.run({
         /* combo / level / next cut-in, right of the city tabs */
         var comboText = view.combo + T(' Solidarité Nv.', ' Единство ур.', 'コンボ Lv.')
           + view.level;
-        drawLabel(cv, comboText, 26, comm() ? 625 : 680, 132,
+        drawLabel(cv, comboText, 26, comm() ? 675 : 680, 132,
           comm() ? '#ffd76a' : '#ffee00', null);
         if (view.fares) {
           /* Whichever comes first: a 500-yen slot spin, or the
@@ -849,14 +860,17 @@ mgu.run({
         { align: 'right', font: 'num', literal: true });
       drawLabel(cv, cm ? '\u00a5' : '円', 44, x + 812, y + h - 44,
         dp || cm ? '#ffee00' : COL.white, null);
-      cv.text('€' + r.converted.EUR.toFixed(2)
-        + '  $' + r.converted.USD.toFixed(2),
-        x + w - 40, y + h - 30, 30, COL.gold,
-        { align: 'right', font: 'bold', literal: true });
+      drawLabel(cv, '€' + r.converted.EUR.toFixed(2)
+        + '  £' + r.converted.GBP.toFixed(2),
+        28, x + w - 130, y + h - 40, COL.gold, null);
     }
 
     function draw(cv, nowMs) {
       var view = trip.view(nowMs);
+      overlayActive = !!((cutin
+          && nowMs - cutin.startedAtMs < cutinBandMs(cutin))
+        || timingRun
+        || (view.mode === 'shiharai' && view.result));
       var city = view.city;
       var dp = dopa();
       var cm = comm();
@@ -904,7 +918,8 @@ mgu.run({
 
       /* top row: mode label, next-step bar, status lamp */
       var modeText = city === 'tokyo' ? null
-        : city === 'paris' ? 'TARIF ' + view.parisTarif : 'RATE 01';
+        : city === 'paris' ? 'TARIF ' + view.parisTarif
+        : 'TARIFF ' + view.londonTariff;
       var modeBg = cm ? '#a81218' : dp ? hueColor(nowMs / 8, 0.5) : COL.labelBlue;
       cv.roundRect(48, 44, 190, 56, 6, modeBg);
       if (dp || cm) cv.strokeRoundRect(48, 44, 190, 56, 6, 3, cm ? '#d4af37' : '#ffee00');
@@ -973,7 +988,7 @@ mgu.run({
       } else {
         var stLatin = city === 'paris'
           ? (view.mode === 'kuusha' ? 'LIBRE' : view.mode === 'jissha' ? 'EN COURSE' : 'A PAYER')
-          : (view.mode === 'kuusha' ? 'VACANT' : view.mode === 'jissha' ? 'HIRED' : 'PAY');
+          : (view.mode === 'kuusha' ? 'FOR HIRE' : view.mode === 'jissha' ? 'HIRED' : 'PAY');
         cv.text(stLatin, 989, 86, 36, COL.white,
           { align: 'center', font: 'bold', literal: true });
       }
@@ -996,9 +1011,10 @@ mgu.run({
       if (view.fares) {
         if (city === 'tokyo') { fareText = logic.fmtYen(view.fares.tokyo); unitJp = cm ? '\u00a5' : '円'; }
         else if (city === 'paris') { fareText = logic.fmtEur(view.fares.paris); unitLatin = '€'; }
-        else { fareText = logic.fmtUsd(view.fares.nyc); unitLatin = '$'; }
+        else { fareText = logic.fmtGbp(view.fares.london); unitJp = '£'; }
       } else if (city === 'tokyo') unitJp = cm ? '\u00a5' : '円';
-      else unitLatin = city === 'paris' ? '€' : '$';
+      else if (city === 'paris') unitLatin = '€';
+      else unitJp = '£';
 
       if (city === 'tokyo') {
         drawLabel(cv, T('Tarif égalitaire', 'Равный тариф', '運賃'),
@@ -1044,20 +1060,21 @@ mgu.run({
       if (view.fares) {
         if (city === 'tokyo') {
           sub = '€' + view.converted.EUR.toFixed(2)
-            + '  $' + view.converted.USD.toFixed(2)
+            + '  £' + view.converted.GBP.toFixed(2)
             + '  Paris €' + logic.fmtEur(view.fares.paris)
-            + '  NYC $' + logic.fmtUsd(view.fares.nyc);
+            + '  London £' + logic.fmtGbp(view.fares.london);
         } else if (city === 'paris') {
           sub = 'Tokyo ' + logic.fmtYen(view.fares.tokyo) + ' yen'
-            + '   NYC $' + logic.fmtUsd(view.fares.nyc)
+            + '   London £' + logic.fmtGbp(view.fares.london)
             + (view.parisMinimum ? '   minimum 8,00 €' : '');
         } else {
           sub = 'Tokyo ' + logic.fmtYen(view.fares.tokyo) + ' yen'
             + '   Paris €' + logic.fmtEur(view.fares.paris)
-            + (view.nycRush ? '   RUSH +$2.50' : view.nycOvernight ? '   NIGHT +$1.00' : '');
+            + (view.londonLong ? '   over 6 miles' : '');
         }
       }
-      cv.text(sub, 48, 378, 27, COL.gold, { font: 'bold', literal: true });
+      cv.text(sub, 48, 378, 27, COL.gold,
+        { font: 'japanese', literal: true });
       var tripText = (view.distanceMeters / 1000).toFixed(2) + ' km · '
         + logic.fmtClock(view.elapsedSeconds) + ' · '
         + (view.speedKmh == null ? '--' : Math.round(view.speedKmh)) + ' km/h';
@@ -1094,12 +1111,12 @@ mgu.run({
         ];
       } else {
         bottoms = [
-          { latin: 'Initial $3', lit: false },
-          { latin: 'Unit 70c', lit: false },
-          { latin: 'MTA 50c', lit: false },
-          { latin: 'Improv. $1', lit: false },
-          { latin: 'Night +$1', lit: view.nycOvernight },
-          { latin: 'Rush +$2.50', lit: view.nycRush }
+          { jp: 'Tariff 1', lit: view.londonTariff === 1 },
+          { jp: 'Tariff 2', lit: view.londonTariff === 2 },
+          { jp: 'Tariff 3', lit: view.londonTariff === 3 },
+          { jp: 'Min £4.40', lit: false },
+          { jp: '20p unit', lit: false },
+          { jp: 'Over 6 mi', lit: view.londonLong }
         ];
       }
       bottoms.forEach(function (b, i) {
@@ -1118,7 +1135,7 @@ mgu.run({
       var sx = 1172, sw = 400, sh = 104, sgap = 16;
       var sideLatin = city === 'tokyo' ? null : {
         paris: ['LIBRE', 'EN COURSE', 'A PAYER', 'AUTOROUTE'],
-        nyc: ['VACANT', 'HIRED', 'PAY', 'HIGHWAY']
+        london: ['FOR HIRE', 'HIRED', 'PAY', 'MOTORWAY']
       }[city];
       var sideJp = cm ? [T('En attente', 'Ожидание', ''), T('En course', 'В пути', ''),
           T('Distribution', 'Выдача', ''), T('Autoroute', 'Трасса', '')]

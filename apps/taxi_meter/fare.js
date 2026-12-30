@@ -220,36 +220,30 @@ function createMeter(rates) {
 }
 
 // Sub-display conversion. Rates are JPY per unit, configurable in the
-// app settings; defaults are the 2026-12-26 reference rates
-// (EUR/JPY 173.7, USD/JPY 161.9). The car is usually offline, so the
-// meter must not depend on fetching live rates.
-var DEFAULT_FX = { EUR: 173.7, USD: 161.9 };
+// app settings; defaults are reference rates (EUR/JPY 173.7 from
+// 2026-12-26, GBP/JPY 207.2 from 2026-12-30). The car is usually
+// offline, so the meter must not depend on fetching live rates.
+var DEFAULT_FX = { EUR: 173.7, GBP: 207.2 };
 
 function convertYen(fareYen, fx) {
   fx = fx || DEFAULT_FX;
   return {
     EUR: fareYen / fx.EUR,
-    USD: fareYen / fx.USD
+    GBP: fareYen / fx.GBP
   };
 }
 
 /*
- * Paris and NYC modes. These run the meter on the local fare rules
+ * Paris and London modes. These run the meter on the local fare rules
  * themselves, not on a converted yen fare. Time-of-day rules use the
- * actual local time in Paris / New York (computed from UTC with the
- * EU / US DST rules), so driving in Tokyo at 21:00 shows the Paris
- * early-afternoon tarif and the NYC early-morning surcharge state.
+ * actual local time in Paris / London (computed from UTC with the
+ * EU / UK DST rules), so driving in Tokyo at 21:00 shows the Paris
+ * early-afternoon tarif and the London tariff for that hour.
  */
 
 function lastSundayUtcMs(year, monthIndex, hourUtc) {
   var d = new Date(Date.UTC(year, monthIndex + 1, 0, hourUtc, 0, 0));
   d.setUTCDate(d.getUTCDate() - d.getUTCDay());
-  return d.getTime();
-}
-function nthSundayUtcMs(year, monthIndex, n, hourUtc) {
-  var d = new Date(Date.UTC(year, monthIndex, 1, hourUtc, 0, 0));
-  var add = (7 - d.getUTCDay()) % 7 + (n - 1) * 7;
-  d.setUTCDate(1 + add);
   return d.getTime();
 }
 // Returns {hour, day} in the zone; day is 0=Sunday.
@@ -259,10 +253,11 @@ function parisLocal(atMs) {
   var d = new Date(atMs + (dst ? 2 : 1) * 3600 * 1000);
   return { hour: d.getUTCHours(), day: d.getUTCDay() };
 }
-function nycLocal(atMs) {
+function londonLocal(atMs) {
   var year = new Date(atMs).getUTCFullYear();
-  var dst = atMs >= nthSundayUtcMs(year, 2, 2, 7) && atMs < nthSundayUtcMs(year, 10, 1, 6);
-  var d = new Date(atMs - (dst ? 4 : 5) * 3600 * 1000);
+  var dst = atMs >= lastSundayUtcMs(year, 2, 1)
+    && atMs < lastSundayUtcMs(year, 9, 1);
+  var d = new Date(atMs + (dst ? 1 : 0) * 3600 * 1000);
   return { hour: d.getUTCHours(), day: d.getUTCDay() };
 }
 
@@ -331,36 +326,49 @@ function createParisMeter() {
   return { start: start, sample: sample, snapshot: snapshot };
 }
 
-// NYC yellow cab meter (TLC rates in force since Dec 2022).
-var NYC = {
-  initialUsd: 3.00,
-  unitUsd: 0.70,
-  unitMeters: 1609.344 / 5,       // one fifth of a mile
-  slowBelowKmh: 12 * 1.609344,    // 12 mph
-  slowUnitSeconds: 60,
-  mtaUsd: 0.50,
-  improvementUsd: 1.00,
-  overnightUsd: 1.00,             // 20:00-06:00 NYC time
-  rushUsd: 2.50                   // weekdays 16:00-20:00 NYC time
+// London black cab meter: TfL taxi tariffs in force from
+// 2026-04-25 (tfl.gov.uk/how-to-pay/check-travel-costs/taxi-fares/
+// tariffs). Minimum fare GBP 4.40 at all times, covering the first
+// two 20p units; then 20p per unit of distance or time, whichever
+// is reached first (time charging below 10.4 mph). Tariff 1:
+// Mon-Fri 05:00-20:00; Tariff 2: Mon-Fri 20:00-22:00 and Sat/Sun
+// 05:00-22:00; Tariff 3: every night 22:00-05:00 and public
+// holidays (holidays are not modelled, like Paris). On Tariffs 1
+// and 3 the unit shrinks to the Tariff 2 size once the journey
+// reaches about six miles ("Tariff 4" for longer journeys).
+var LONDON_2026 = {
+  minimumGbp: 4.40,
+  unitGbp: 0.20,
+  includedUnits: 2,
+  tariffs: {
+    1: { stepMeters: 77.9, stepSeconds: 16.8, longAfterMeters: 9581.7 },
+    2: { stepMeters: 64.5, stepSeconds: 13.9, longAfterMeters: null },
+    3: { stepMeters: 60.9, stepSeconds: 13.1, longAfterMeters: 9622.2 }
+  },
+  longStep: { stepMeters: 64.5, stepSeconds: 13.9 }
 };
 
-function createNycMeter() {
+function londonTariff(atMs) {
+  var t = londonLocal(atMs);
+  if (t.hour >= 22 || t.hour < 5) return 3;
+  if (t.day >= 1 && t.day <= 5 && t.hour < 20) return 1;
+  return 2;
+}
+
+function createLondonMeter() {
   var state = null;
-  function surcharges(atMs) {
-    var t = nycLocal(atMs);
-    var total = NYC.mtaUsd + NYC.improvementUsd;
-    var overnight = t.hour >= 20 || t.hour < 6;
-    var rush = t.day >= 1 && t.day <= 5 && t.hour >= 16 && t.hour < 20;
-    if (overnight) total += NYC.overnightUsd;
-    if (rush) total += NYC.rushUsd;
-    return { totalUsd: total, overnight: overnight, rush: rush };
-  }
   function start(atMs) {
     state = {
       startedAtMs: atMs, lastAtMs: atMs, lastSpeedKmh: null,
       distanceMeters: 0, unitFraction: 0
     };
     return snapshot(atMs);
+  }
+  function stepFor(atMs) {
+    var tariff = LONDON_2026.tariffs[londonTariff(atMs)];
+    var long = tariff.longAfterMeters != null
+      && state.distanceMeters >= tariff.longAfterMeters;
+    return long ? LONDON_2026.longStep : tariff;
   }
   function sample(atMs, speedKmh, maxGapSeconds) {
     if (!state) start(atMs);
@@ -371,13 +379,16 @@ function createNycMeter() {
       var dtS = dtMs / 1000;
       var avgKmh = (state.lastSpeedKmh + speedKmh) / 2;
       var meters = avgKmh * 1000 / 3600 * dtS;
-      state.distanceMeters += meters;
-      // Distance and slow-time fractions combine into one unit stream.
-      if (avgKmh >= NYC.slowBelowKmh) {
-        state.unitFraction += meters / NYC.unitMeters;
+      var step = stepFor(atMs);
+      // Distance and slow-time fractions combine into one unit
+      // stream: above the threshold speed (stepMeters/stepSeconds,
+      // 10.4 mph) the meter charges by distance, below it by time.
+      if (avgKmh >= step.stepMeters / step.stepSeconds * 3.6) {
+        state.unitFraction += meters / step.stepMeters;
       } else {
-        state.unitFraction += dtS / NYC.slowUnitSeconds;
+        state.unitFraction += dtS / step.stepSeconds;
       }
+      state.distanceMeters += meters;
     }
     state.lastAtMs = atMs;
     state.lastSpeedKmh = speedKmh;
@@ -385,17 +396,21 @@ function createNycMeter() {
   }
   function snapshot(atMs) {
     if (!state) return null;
-    // The fare includes the unit currently accruing (pre-assessment).
-    var units = Math.ceil(state.unitFraction - 1e-9);
-    var meterUsd = NYC.initialUsd + units * NYC.unitUsd;
-    var sur = surcharges(state.startedAtMs);
+    var tariffNo = londonTariff(atMs);
+    var tariff = LONDON_2026.tariffs[tariffNo];
+    var long = tariff.longAfterMeters != null
+      && state.distanceMeters >= tariff.longAfterMeters;
+    // The minimum covers the first two units; each further unit,
+    // or part of one, adds 20p.
+    var extra = Math.max(0, state.unitFraction
+      - LONDON_2026.includedUnits);
+    var units = Math.ceil(extra - 1e-9);
     return {
-      fareUsd: meterUsd + sur.totalUsd,
-      meterUsd: meterUsd,
-      surchargesUsd: sur.totalUsd,
-      overnight: sur.overnight,
-      rush: sur.rush,
+      fareGbp: LONDON_2026.minimumGbp + units * LONDON_2026.unitGbp,
+      tariff: tariffNo,
+      longJourney: long,
       units: units,
+      unitFraction: state.unitFraction,
       distanceMeters: state.distanceMeters,
       elapsedSeconds: Math.max(0, (atMs - state.startedAtMs) / 1000),
       speedKmh: state.lastSpeedKmh
@@ -415,8 +430,9 @@ if (typeof module !== 'undefined' && module.exports) {
     PARIS_2026: PARIS_2026,
     parisTarif: parisTarif,
     parisLocal: parisLocal,
-    createNycMeter: createNycMeter,
-    NYC: NYC,
-    nycLocal: nycLocal
+    createLondonMeter: createLondonMeter,
+    LONDON_2026: LONDON_2026,
+    londonTariff: londonTariff,
+    londonLocal: londonLocal
   };
 }
